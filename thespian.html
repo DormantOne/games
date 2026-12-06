@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who's On First? - Text Test</title>
+<style>
+ body{font-family:system-ui;background:#111;color:#fff;margin:0;padding:20px;text-align:center}
+ button{font-size:20px;padding:16px;margin:8px;border-radius:12px;border:0;width:90%;max-width:400px}
+ .sel{background:#ffc400;color:#000;font-weight:bold}
+ #clock{font-size:32px;margin:20px}
+ #stage{text-align:left;max-width:600px;margin:auto}
+ #timer{color:#ffc400}
+ #action{background:#ffc400;color:#000;padding:16px;border-radius:12px;font-size:22px;margin:16px 0}
+ #mainline{font-size:34px;line-height:1.2;margin:20px 0;font-weight:bold}
+ #other{color:#aaa;font-size:20px}
+ #next{color:#777;margin-top:30px}
+ #barwrap{background:#333;height:10px;border-radius:5px}#bar{background:#ffc400;height:10px;width:0%}
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <h1>⚾ WHO'S ON FIRST?</h1>
+  <p>Robot Ventriloquist - TEXT ONLY TEST</p>
+  <p><b>1. Pick your part:</b></p>
+  <button data-role="ABBOTT" class="sel">I'm ABBOTT</button><br>
+  <button data-role="COSTELLO">I'm COSTELLO</button><br>
+  <button data-role="NARRATOR">I'm NARRATOR / WATCHING</button>
+  <div id="clock">--:--:--</div>
+  <p><b>2. Everyone tap this at the same time:</b><br>The show starts automatically at the top of the next minute, so all phones sync.</p>
+  <button id="arm" style="background:#0f0;color:#000;font-weight:bold">ARM FOR NEXT MINUTE :00</button><br>
+  <button id="now">Test Alone: Start in 5 seconds</button>
+</div>
+
+<div id="stage" style="display:none">
+  <div>You are: <b id="who"></b> &nbsp;|&nbsp; <span id="timer">T+0s</span></div>
+  <div id="barwrap"><div id="bar"></div></div>
+  <div id="action">Get ready...</div>
+  <div id="mainline"></div>
+  <div id="other"></div>
+  <div id="next"></div>
+  <br><button onclick="location.reload()">RESET</button>
+</div>
+
+<script>
+let role='ABBOTT', startAt=null, cur=-1;
+const $=id=>document.getElementById(id);
+
+document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('[data-role]').forEach(x=>x.classList.remove('sel'));
+ b.classList.add('sel'); role=b.dataset.role;
+});
+$('arm').onclick=()=>{let d=new Date(); d.setMinutes(d.getMinutes()+1,0,0); startAt=d.getTime(); show();};
+$('now').onclick=()=>{startAt=Date.now()+5000; show();};
+function show(){$('setup').style.display='none';$('stage').style.display='block';$('who').textContent=role;}
+
+const E=[
+ {t:0,s:"NARRATOR",l:"PLACES! Face the audience.",a:"Stand LEFT. Hold an invisible clipboard. Be the boss.",c:"Stand RIGHT. Bounce nervously. Big grin."},
+ {t:5,s:"ABBOTT",l:"Costello, I got us a job coaching the Yankees!",a:"Point proudly at yourself, then at Costello.",c:"Eyes wide! Clap with excitement."},
+ {t:11,s:"COSTELLO",l:"Great! But I don't know any of the players' names.",a:"Pat his shoulder: 'no problem.'",c:"Shrug helplessly. Shake your head."},
+ {t:18,s:"ABBOTT",l:"I'll tell you. But nowadays they have very peculiar names.",a:"Raise one finger like a teacher.",c:"Lean in. Nod very seriously."},
+ {t:25,s:"ABBOTT",l:"Who's on first, What's on second, I Don't Know's on third.",a:"Point to invisible 1st, 2nd, 3rd base as you name them.",c:"Follow his finger. Count on your fingers."},
+ {t:33,s:"COSTELLO",l:"That's what I want to find out.",a:"Smile and nod like he understood.",c:"Throw both hands up — THAT is your question!"},
+ {t:39,s:"ABBOTT",l:"I say: Who's on first, What's on second, I Don't Know's on third.",a:"SLOWER this time. Point, point, point.",c:"Nod faster and faster with each point."},
+ {t:48,s:"COSTELLO",l:"Wait. Who's on first?",a:"Freeze. Patient smile.",c:"Hold up STOP hand. Point to first base."},
+ {t:54,s:"ABBOTT",l:"Yes.",a:"One huge YES nod.",c:"Blink. Stare blankly."},
+ {t:57,s:"COSTELLO",l:"I mean the fellow's name.",a:"Keep smiling. Wait.",c:"Tap invisible first base, then tap your chest: 'name?'"},
+ {t:63,s:"ABBOTT",l:"Who.",a:"Point firmly to first base.",c:"Look where he's pointing. Confused."},
+ {t:67,s:"COSTELLO",l:"The guy on first.",a:"Nod encouragingly.",c:"Point MORE FRANTICALLY to first base."},
+ {t:72,s:"ABBOTT",l:"Who.",a:"Point even harder.",c:"Mouth open. No words."},
+ {t:76,s:"COSTELLO",l:"The FIRST BASEMAN!",a:"Jump slightly at the shout.",c:"Stomp your foot!"},
+ {t:81,s:"ABBOTT",l:"Who's on first!",a:"Shout it back, pointing.",c:"Cover your ears."},
+ {t:87,s:"COSTELLO",l:"I'm asking YOU who's on first!",a:"Cross arms, smug.",c:"Point at Abbott, then first, Abbott, then first."},
+ {t:94,s:"ABBOTT",l:"That's the man's name.",a:"Spread hands: totally obvious.",c:"Freeze. Slow blink."},
+ {t:100,s:"COSTELLO",l:"That's WHOSE name?",a:"Wait serenely.",c:"Lean in close, cup your ear."},
+ {t:105,s:"ABBOTT",l:"Yes.",a:"Big calm YES nod again.",c:"Slowly pull at your own hair."},
+ {t:109,s:"COSTELLO",l:"Well go ahead and TELL me!",a:"Pat the air: calm down.",c:"Begging hands. Desperate."},
+ {t:115,s:"ABBOTT",l:"That's it.",a:"Thumbs up.",c:"Turn and stare directly at the audience."},
+ {t:119,s:"COSTELLO",l:"That's who?",a:"Nod.",c:"Point weakly at first base, defeated."},
+ {t:124,s:"ABBOTT",l:"Yes.",a:"YES nod. Check invisible clipboard.",c:"Head falls into your hands. LONG PAUSE."},
+ {t:130,s:"NARRATOR",l:"Costello takes a deep breath. Starts over. Very calm.",a:"Look at clipboard, bored.",c:"Deep breath. Force a smile. Hold up 1 finger."},
+ {t:137,s:"COSTELLO",l:"Look... you gotta first baseman?",a:"Nod yes.",c:"Very calm. Very slow. One finger up."},
+ {t:143,s:"ABBOTT",l:"Certainly.",a:"Absolutely certain nod.",c:"Careful nod. So far so good."},
+ {t:147,s:"COSTELLO",l:"Who's playing first?",a:"Smile — here it comes.",c:"Point gently to first. Smile hopefully."},
+ {t:152,s:"ABBOTT",l:"That's right.",a:"Big thumbs up!",c:"PAUSE. Smile melts. Realise you're in the loop again."},
+ {t:158,s:"COSTELLO",l:"When you pay the first baseman, WHO gets the money?!",a:"Hold invisible money ready.",c:"Rub fingers together: MONEY. Point: WHO?"},
+ {t:166,s:"ABBOTT",l:"Every dollar of it.",a:"Mime handing over a huge stack of cash.",c:"Mime receiving it, then explode: head in hands, spin around!"},
+ {t:173,s:"NARRATOR",l:"THE END — Costello chases Abbott around the bases!",a:"RUN! Circle the room waving clipboard!",c:"CHASE HIM! Wave your arms!"},
+];
+const TOTAL=185;
+
+setInterval(()=>{
+ $('clock').textContent=new Date().toLocaleTimeString();
+ if(!startAt) return;
+ let el=(Date.now()-startAt)/1000;
+ if(el<0){$('mainline').textContent='Starting in '+Math.ceil(-el)+'...';return;}
+ $('timer').textContent='T+'+Math.floor(el)+'s';
+ $('bar').style.width=Math.min(100,el/TOTAL*100)+'%';
+ let idx=E.findLastIndex(e=>el>=e.t);
+ if(idx<0||idx===cur) {updateNext(el); return;}
+ cur=idx; let e=E[idx];
+ if(navigator.vibrate && e.s===role) navigator.vibrate(200);
+ $('action').innerHTML = role==='ABBOTT' ? '🎬 NARRATOR: '+e.a :
+                          role==='COSTELLO' ? '🎬 NARRATOR: '+e.c :
+                          '🎬 ABBOTT: '+e.a+'<br>🎬 COSTELLO: '+e.c;
+ if(e.s==='NARRATOR'){ $('mainline').textContent=e.l; $('other').textContent=''; }
+ else if(e.s===role){ $('mainline').textContent='🗣️ YOU SAY:\n"'+e.l+'"'; $('other').textContent=''; }
+ else { $('mainline').textContent=''; $('other').textContent=e.s+' says: "'+e.l+'"'; }
+ updateNext(el);
+ if(el>TOTAL) $('mainline').textContent='🎉 THE END';
+},200);
+
+function updateNext(el){
+ let n=E.find(e=>e.t>el);
+ if(n) $('next').textContent='Next: '+n.s+' in '+Math.ceil(n.t-el)+'s';
+}
+</script>
+</body>
+</html>
