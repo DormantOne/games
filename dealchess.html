@@ -1,0 +1,1710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deal Chess</title>
+<style>
+:root{
+  --paper:#eef1e8; --sheet:#f9faf5; --sheet-2:#f0f3ea; --rule:#d3dacb; --rule-strong:#b7c1b0;
+  --ink:#1f2a3d; --ink-soft:#4a566b; --muted:#6b7682;
+  --debit:#b8372d; --credit:#2c7a4f;
+  --kraft:#a8773b; --kraft-text:#82561c; --kraft-paper:#ead6b2; --kraft-flap:#dbbf92; --kraft-ink:#4b3110; --kraft-soft:rgba(168,119,59,.14); --on-kraft:#1c1407;
+  --warn:#8e560f; --you:#2f5f9e;
+  --sq-l:#f2f3ea; --sq-d:#7f9a88; --sq-mark:rgba(214,222,64,.5); --check:rgba(203,48,38,.85);
+  --pc-w:#fffef8; --pc-w-edge:#1f2a3d; --pc-b:#1f2a3d; --pc-b-edge:rgba(255,255,255,.2); --chip-ring:#8b96a1;
+  --frame:#1f2a3d; --scrim:rgba(31,42,61,.45); --focus:#2f5f9e;
+  --serif:Charter,"Bitstream Charter","Sitka Text",Cambria,"Iowan Old Style",Georgia,serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --code:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --chess:"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans","Apple Symbols","Arial Unicode MS",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#121822; --sheet:#18202c; --sheet-2:#1e2734; --rule:#2a3443; --rule-strong:#3b4758;
+    --ink:#e7e9e1; --ink-soft:#b8bfc8; --muted:#8c96a2;
+    --debit:#f07b6d; --credit:#6fd09c;
+    --kraft:#d3a35e; --kraft-text:#e2b87a; --kraft-paper:#3b3020; --kraft-flap:#4b3d29; --kraft-ink:#f3dcb4; --kraft-soft:rgba(211,163,94,.13); --on-kraft:#1c1407;
+    --warn:#e6ad5f; --you:#93baed;
+    --sq-l:#cdd2c5; --sq-d:#5f7b6c; --sq-mark:rgba(214,222,64,.42); --check:rgba(236,76,60,.85);
+    --pc-w:#fffef8; --pc-w-edge:#1f2a3d; --pc-b:#1f2a3d; --pc-b-edge:rgba(255,255,255,.2); --chip-ring:#8c96a2;
+    --frame:#3a4657; --scrim:rgba(0,0,0,.62); --focus:#93baed;
+    color-scheme:dark;
+  }
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+h2{font:600 16px/1.3 var(--serif);margin:0}
+.app{max-width:1120px;margin:0 auto;padding:20px 20px 36px}
+
+/* masthead, closed with an accountant's double rule */
+.masthead{display:grid;grid-template-columns:1fr auto;align-items:end;gap:4px 24px;padding-bottom:12px;margin-bottom:18px;border-bottom:3px double var(--ink)}
+h1{font:700 36px/1 var(--serif);letter-spacing:-.012em;margin:0}
+.standfirst{margin:6px 0 0;color:var(--ink-soft);font:16px/1.4 var(--serif);max-width:60ch}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.status{grid-column:1/-1;margin:6px 0 0;font-size:13px;color:var(--ink-soft);min-height:20px}
+.btn{appearance:none;border:1px solid var(--rule-strong);background:var(--sheet);color:var(--ink);padding:7px 14px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px;line-height:1.25;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:var(--ink-soft)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.btn.small{padding:3px 10px;font-size:12px}
+.btn.quiet{background:transparent;border-color:transparent;text-decoration:underline;text-underline-offset:2px;padding-left:4px;padding-right:4px;font-weight:500;color:var(--ink-soft)}
+.btn.quiet:hover:not(:disabled){border-color:transparent;color:var(--ink)}
+
+/* layout: two independent columns; on phones they dissolve so the relay can come first */
+.layout{display:grid;grid-template-columns:minmax(300px,480px) minmax(300px,1fr);gap:18px 24px;align-items:start}
+.col{display:flex;flex-direction:column;gap:18px;min-width:0}
+.table{display:flex;flex-direction:column;gap:8px;min-width:0}
+.relay{min-width:0;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.gallery{display:flex;flex-direction:column;min-width:0;background:var(--sheet);border:1px solid var(--rule);border-radius:10px}
+.ledger{display:grid;grid-template-columns:1fr 1fr;gap:16px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:12px 14px}
+
+/* relay: the turn-by-turn copy and paste flow */
+.relay-head{display:flex;align-items:center;gap:12px;padding:14px 16px 12px}
+.relay-head .chip{width:26px;height:26px}
+.relay-title{font:700 21px/1.2 var(--serif);margin:0}
+.relay-sub{margin:1px 0 0;font-size:13px;color:var(--muted)}
+.relay-head.switch{animation:switch .7s ease-out}
+@keyframes switch{from{background:var(--sheet-2)}}
+.relay-last{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0 16px 2px;padding:7px 12px;border-radius:8px;background:var(--sheet-2);font-size:13px;color:var(--ink-soft)}
+.relay-last .txt{flex:1;min-width:0}
+.relay-names{margin:2px 16px 0;padding:10px 12px 12px;border:1px dashed var(--rule-strong);border-radius:8px}
+.relay-names p{margin:0;font-size:12.5px;color:var(--ink-soft)}
+.name-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.steps{list-style:none;margin:0;padding:2px 16px 12px}
+.step{padding:12px 0;border-bottom:1px solid var(--rule)}
+.step:last-child{border-bottom:0}
+.step-row{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:10px}
+.num{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--rule-strong);color:var(--muted);font:700 13px/1 var(--serif)}
+.step.current .num{border-color:var(--ink);color:var(--ink)}
+.step.done .num{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.step-text{font-size:14px;line-height:1.4;min-width:0}
+.step-text b{font-weight:650}
+.step-text .sub{display:block;font-size:12.5px;color:var(--muted)}
+.step-body{margin:10px 0 0 36px}
+.code{display:block;width:100%;padding:8px 10px;border:1px solid var(--rule-strong);border-radius:8px;background:var(--paper);color:var(--ink);font:12px/1.5 var(--code);resize:vertical}
+.prompt-box{height:88px;color:var(--ink-soft)}
+.reply-box{height:96px}
+.fix-box{height:70px;color:var(--ink-soft);margin-top:6px}
+.check-line{margin:8px 0 0;font-size:13px;line-height:1.45;color:var(--muted)}
+.check-line .mark{font-weight:800;margin-right:5px}
+.check-line.ok{color:var(--ink)}.check-line.ok .mark{color:var(--credit)}
+.check-line.bad{color:var(--debit)}
+.check-line.warn{color:var(--warn)}
+.fix{margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--sheet-2)}
+.fix p{margin:0;font-size:12.5px;color:var(--ink-soft)}
+.step-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.copy-note{margin:6px 0 0;font-size:12.5px;color:var(--warn)}
+.hint{margin:6px 0 0;font-size:12.5px;color:var(--muted)}
+.relay-over{padding:16px}
+.relay-over h2{font-size:21px}
+.relay-over p{margin:4px 0 0;color:var(--ink-soft)}
+
+/* seats */
+.seat{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:6px 2px 6px 11px;border-left:3px solid transparent}
+.seat.active{border-left-color:var(--ink)}
+.chip{display:inline-block;width:18px;height:18px;border-radius:50%;box-shadow:0 0 0 1.5px var(--chip-ring);flex:none}
+.chip.sm{width:11px;height:11px}
+.chip.w{background:var(--pc-w)}.chip.b{background:var(--pc-b)}
+.seat-name{font:600 18px/1.2 var(--serif);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat-side{font:400 13px var(--sans);color:var(--muted);margin-left:6px}
+.seat-state{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat-state .live{color:var(--ink);font-weight:600}
+.balance-box{text-align:right}
+.balance{font:700 24px/1 var(--serif);font-variant-numeric:lining-nums tabular-nums;white-space:nowrap}
+.balance small{font-size:14px;vertical-align:top;margin-right:1px}
+.balance.up{animation:up 1s ease-out}.balance.down{animation:down 1s ease-out}
+@keyframes up{from{color:var(--credit)}}@keyframes down{from{color:var(--debit)}}
+.escrow{font-size:12px;font-weight:600;color:var(--kraft-text);white-space:nowrap}
+.escrow:empty{display:none}
+.seat-books{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:2px 16px;font-size:12px;color:var(--muted)}
+.seat-books b{font-weight:600;font-variant-numeric:tabular-nums}
+.debit{color:var(--debit)}.credit{color:var(--credit)}
+.seat-quote{grid-column:2/-1;font:italic 14px/1.4 var(--serif);color:var(--ink-soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.seat-quote:empty{display:none}
+
+/* board */
+.board-wrap{position:relative;width:100%;aspect-ratio:1/1;container-type:inline-size;border:2px solid var(--frame);border-radius:3px;overflow:hidden;background:var(--sq-d)}
+.board{position:absolute;inset:0;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr)}
+.sq{position:relative;display:grid;place-items:center;min-width:0;min-height:0}
+.sq.l{background:var(--sq-l)}.sq.d{background:var(--sq-d)}
+.sq.mark::before{content:"";position:absolute;inset:0;background:var(--sq-mark)}
+.sq.check::after{content:"";position:absolute;inset:0;background:radial-gradient(circle,var(--check) 0,transparent 70%)}
+.sq.lure{box-shadow:inset 0 0 0 3px var(--kraft)}
+.coord{position:absolute;z-index:2;font:700 10px/1 var(--sans);pointer-events:none}
+.coord.rk{top:3px;left:3px}.coord.fl{right:3px;bottom:2px}
+.sq.l .coord{color:var(--sq-d)}.sq.d .coord{color:var(--sq-l)}
+.pc{position:relative;z-index:1;display:grid;place-items:center;font-family:var(--chess);font-size:40px;font-size:calc(100cqw / 8 * .8);line-height:1;user-select:none;-webkit-user-select:none;filter:drop-shadow(0 1px 0 rgba(0,0,0,.22))}
+.pc>span{grid-area:1/1}
+.pw .f{color:var(--pc-w)}.pw .o{color:var(--pc-w-edge)}
+.pb .f{color:var(--pc-b)}.pb .o{color:var(--pc-b-edge)}
+.pc.pop{animation:pop .3s ease-out}
+@keyframes pop{from{transform:scale(.72);opacity:.35}}
+.arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+.lure-line{fill:none;stroke:var(--kraft);stroke-width:.11;stroke-linecap:round;stroke-dasharray:.2 .13;animation:march 1.1s linear infinite}
+@keyframes march{to{stroke-dashoffset:-.66}}
+.lure-head{fill:var(--kraft)}
+.lure-tag rect{fill:var(--kraft)}
+.lure-tag text{fill:var(--on-kraft);font:700 .27px var(--sans);text-anchor:middle;dominant-baseline:central}
+
+/* the offer card: the one loud thing on the page */
+.envelope-slot{min-height:96px}
+.envelope{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 18px;padding:26px 18px 14px;background:var(--kraft-paper);color:var(--kraft-ink);border-radius:6px;box-shadow:0 10px 24px -12px rgba(75,49,16,.55);overflow:hidden;animation:slide .45s cubic-bezier(.2,.7,.2,1)}
+.envelope::before{content:"";position:absolute;left:0;right:0;top:0;height:16px;background:var(--kraft-flap);clip-path:polygon(0 0,100% 0,50% 100%)}
+.env-text{font:15px/1.45 var(--serif)}
+.env-net{display:block;font:12.5px/1.4 var(--sans);opacity:.85;margin-top:3px}
+.env-amt{font:700 36px/1 var(--serif);font-variant-numeric:lining-nums}
+.env-amt small{font-size:18px;vertical-align:top;margin-right:1px}
+.env-empty{display:flex;align-items:center;justify-content:center;min-height:96px;border:1.5px dashed var(--rule-strong);border-radius:6px;color:var(--muted);font:italic 15px var(--serif);padding:0 16px;text-align:center}
+@keyframes slide{from{transform:translateY(-10px) rotate(-1.2deg);opacity:0}}
+
+/* gallery: prediction, feed, comments */
+.call{padding:14px 16px 12px;border-bottom:1px solid var(--rule)}
+.picks{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;margin-top:10px}
+.picks button{display:flex;align-items:center;justify-content:center;gap:7px;padding:9px 12px;border:1px solid var(--rule-strong);border-radius:8px;background:var(--sheet-2);cursor:pointer;font-weight:600;font-size:13px;min-width:0}
+.picks .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.picks button:hover:not(:disabled){border-color:var(--ink-soft)}
+.picks button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.picks button:disabled{cursor:default;opacity:.8}
+.timeline{display:flex;gap:1px;height:8px;margin-top:12px}
+.timeline i{flex:1 1 0;min-width:0;border-radius:1px;background:var(--sheet-2)}
+.timeline i.t-w{background:var(--pc-w);box-shadow:inset 0 0 0 1px var(--chip-ring)}
+.timeline i.t-b{background:var(--pc-b);box-shadow:inset 0 0 0 1px var(--chip-ring)}
+.timeline i.t-draw{background:var(--muted)}
+.timeline i.t-none{background:transparent;box-shadow:inset 0 0 0 1px var(--rule-strong)}
+.call-note{margin:8px 0 0;font-size:12.5px;color:var(--ink-soft)}
+.feed-wrap{display:flex;flex-direction:column}
+.feed-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:12px 16px 6px}
+.toggle{font-size:12px;color:var(--ink-soft);display:flex;align-items:center;gap:6px;cursor:pointer}
+.feed{height:420px;overflow-y:auto;padding:0 16px 6px;overscroll-behavior:contain}
+.ev{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--rule);font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}
+.ev .amt{font:600 14px var(--serif);font-variant-numeric:tabular-nums lining-nums;white-space:nowrap}
+.amt.kraft{color:var(--kraft-text)}
+.ev-say .q{font:italic 15px/1.4 var(--serif)}
+.ev-offer{background:var(--kraft-soft);margin:0 -16px;padding:8px 16px}
+.ev-take,.ev-decline{color:var(--ink-soft)}
+.ev-warn,.ev-void{color:var(--warn);font-size:13px}
+.ev-you{color:var(--you)}
+.ev-you .you-name{font-weight:700}
+.ev-pick{color:var(--muted);font-size:12.5px}
+.ev-end{font:600 16px/1.4 var(--serif);border-bottom:3px double var(--ink);padding:10px 0}
+.ev-end .end-sub{font:400 13px var(--sans);color:var(--ink-soft)}
+.ev-sys{color:var(--ink-soft)}
+.ev.undone{opacity:.45;text-decoration:line-through}
+.who{font-weight:650;white-space:nowrap}
+.who::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px;box-shadow:0 0 0 1px var(--chip-ring)}
+.who.w::before{background:var(--pc-w)}.who.b::before{background:var(--pc-b)}
+.san{font:700 14.5px var(--serif)}
+.mn{color:var(--muted);font-variant-numeric:tabular-nums}
+.note{color:var(--warn);font-size:12px}
+.say-row{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--rule)}
+.say-row input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(--rule-strong);border-radius:8px;background:var(--paper)}
+
+/* ledger: balances chart and scoresheet */
+.ledger-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.chart{display:block;width:100%;height:72px;margin-top:8px}
+.chart .base{stroke:var(--rule-strong);stroke-width:1;stroke-dasharray:3 3;vector-effect:non-scaling-stroke}
+.chart .floor{stroke:var(--rule);stroke-width:1;vector-effect:non-scaling-stroke}
+.ln,.ln-edge{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.ln-edge{stroke:var(--chip-ring);stroke-width:4.5}
+.ln{stroke-width:2.5}.ln.w{stroke:var(--pc-w)}.ln.b{stroke:var(--pc-b)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:12px;color:var(--ink-soft)}
+.moves{display:grid;grid-template-columns:2.4em 1fr 1fr;column-gap:8px;align-content:start;height:150px;overflow-y:auto;margin-top:8px;font:14px/26px var(--serif);font-variant-numeric:tabular-nums lining-nums;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 25px,var(--rule) 25px,var(--rule) 26px);background-attachment:local}
+.moves .n{color:var(--muted)}
+.moves .m{white-space:nowrap}
+.moves .m sup{font:10px var(--sans);color:var(--muted);margin-left:2px}
+.moves .m.took{color:var(--kraft-text);font-weight:700}
+.moves .m.fb{text-decoration:underline dotted var(--warn)}
+.moves .empty{grid-column:1/-1;color:var(--muted);font-style:italic}
+
+/* dialogs */
+.modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:16px;background:var(--scrim)}
+.dialog{width:min(680px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:12px;padding:20px 22px;box-shadow:0 24px 60px -24px rgba(0,0,0,.5)}
+.dialog>h2{font-size:21px;margin-bottom:4px}
+.dialog-note{margin:0 0 14px;color:var(--ink-soft);font-size:13px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+fieldset{border:1px solid var(--rule);border-radius:8px;margin:0 0 12px;padding:8px 12px 12px;min-width:0}
+legend{font:600 14px var(--serif);padding:0 4px}
+.field{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--ink-soft);margin-top:8px;min-width:0}
+.field input,.field textarea{padding:7px 9px;border:1px solid var(--rule-strong);border-radius:6px;background:var(--paper);color:var(--ink);font-size:13.5px;width:100%}
+.field textarea{resize:vertical;line-height:1.4}
+.money-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cost-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.sub-label{margin:12px 0 0;font-size:12.5px;color:var(--ink)}
+.check{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-top:8px;cursor:pointer}
+.check input{margin-top:3px}
+.dialog-actions{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.spacer{flex:1}
+.result-title{font:700 28px/1.15 var(--serif);margin:0}
+.result-sub{color:var(--ink-soft);margin:6px 0 14px}
+.verdict{padding:10px 12px;border-radius:8px;background:var(--sheet-2);margin-bottom:14px;font-size:14px;box-shadow:inset 3px 0 0 var(--rule-strong)}
+.verdict.good{box-shadow:inset 3px 0 0 var(--credit)}.verdict.bad{box-shadow:inset 3px 0 0 var(--debit)}
+.books-wrap{overflow-x:auto}
+.books{width:100%;border-collapse:collapse;font-size:13px;min-width:460px}
+.books th{text-align:right;font-weight:600;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--rule);vertical-align:bottom;line-height:1.3}
+.books td{text-align:right;padding:8px;border-bottom:1px solid var(--rule);font-variant-numeric:tabular-nums;white-space:nowrap}
+.books th:first-child,.books td:first-child{text-align:left}
+.books tr:last-child td{border-bottom:3px double var(--ink)}
+.books-note{font-size:12px;color:var(--muted);margin:8px 0 0}
+
+@media (max-width:819px){
+  .layout{grid-template-columns:minmax(0,1fr);max-width:600px;margin:0 auto}
+  .col{display:contents}
+  .relay{order:1}.table{order:2}.gallery{order:3}.ledger{order:4}
+  .feed{height:380px}
+}
+@media (hover:none) and (pointer:coarse){.kbd-hint{display:none}}
+@media (max-width:640px){
+  .masthead{grid-template-columns:1fr}
+  .controls{justify-content:flex-start}
+  h1{font-size:30px}
+}
+@media (max-width:520px){
+  .app{padding:14px 12px 28px}
+  .ledger{grid-template-columns:1fr}
+  .form-grid,.money-grid,.name-row{grid-template-columns:1fr}
+  .cost-grid{grid-template-columns:repeat(3,1fr)}
+  .step-body{margin-left:0}
+  .step-row{grid-template-columns:26px minmax(0,1fr)}
+  .step-row .btn{grid-column:1/-1;justify-self:start}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="masthead">
+    <div>
+      <h1>Deal Chess</h1>
+      <p class="standfirst">Two models play chess through you. Every move costs money, and either side can pay the other to play a move it picks.</p>
+    </div>
+    <div class="controls" role="toolbar" aria-label="Game controls">
+      <button class="btn" id="btnUndo">Undo last move</button>
+      <button class="btn" id="btnNew">New game</button>
+      <button class="btn" id="btnSettings">Settings</button>
+    </div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </header>
+
+  <main class="layout">
+    <div class="col">
+    <section class="table" aria-label="Board and players">
+      <div class="seat" id="seat-b"></div>
+      <div class="board-wrap">
+        <div class="board" id="board" role="img" aria-label="Chess board"></div>
+        <svg class="arrows" id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
+      </div>
+      <div class="seat" id="seat-w"></div>
+      <div class="envelope-slot" id="envelope"></div>
+    </section>
+    <section class="ledger" aria-label="Ledger">
+      <div>
+        <h2>Balances</h2>
+        <svg class="chart" id="chart" viewBox="0 0 300 72" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div>
+        <div class="ledger-head"><h2>Scoresheet</h2><button class="btn small" id="btnPgn">Copy PGN</button></div>
+        <div class="moves" id="moves"></div>
+      </div>
+    </section>
+    </div>
+    <div class="col">
+    <section class="relay" id="relay" aria-label="Relay">
+      <div class="relay-head" id="relayHead">
+        <span class="chip" id="relayChip" aria-hidden="true"></span>
+        <div>
+          <h2 class="relay-title" id="relayTitle"></h2>
+          <p class="relay-sub" id="relaySub"></p>
+        </div>
+      </div>
+      <div class="relay-last" id="relayLast" hidden>
+        <span class="txt" id="relayLastText"></span>
+        <button class="btn small" id="btnUndoLast">Undo</button>
+      </div>
+      <div class="relay-names" id="relayNames">
+        <p>Name each side after the model whose chat you’ll use. The names go into the prompts.</p>
+        <div class="name-row">
+          <label class="field">White<input id="nameW" maxlength="24"></label>
+          <label class="field">Black<input id="nameB" maxlength="24"></label>
+        </div>
+      </div>
+      <ol class="steps" id="steps">
+        <li class="step" id="step1">
+          <div class="step-row">
+            <span class="num">1</span>
+            <div class="step-text"><b id="copyLabel"></b></div>
+            <button class="btn primary" id="btnCopy">Copy prompt</button>
+          </div>
+          <div class="step-body">
+            <textarea class="code prompt-box" id="promptBox" readonly aria-label="Prompt to copy"></textarea>
+            <p class="copy-note" id="copyNote" hidden></p>
+            <p class="hint" id="shortHint" hidden>This short prompt assumes the chat already has the rules. Starting a new chat? <button class="btn quiet" id="btnCopyFull">Copy the full prompt</button></p>
+          </div>
+        </li>
+        <li class="step" id="step2">
+          <div class="step-row">
+            <span class="num">2</span>
+            <div class="step-text"><b id="chatLabel"></b><span class="sub">Send it there and wait for the model’s JSON reply.</span></div>
+          </div>
+        </li>
+        <li class="step" id="step3">
+          <div class="step-row">
+            <span class="num">3</span>
+            <div class="step-text"><b id="pasteLabel"></b><span class="sub">It’s checked as soon as you paste it.<span class="kbd-hint"> Press Ctrl+Enter or ⌘Enter to apply.</span></span></div>
+          </div>
+          <div class="step-body">
+            <textarea class="code reply-box" id="replyBox" spellcheck="false" aria-label="Model reply"></textarea>
+            <p class="check-line" id="checkLine" aria-live="polite"></p>
+            <div class="fix" id="fixBox" hidden>
+              <p id="fixLabel"></p>
+              <textarea class="code fix-box" id="fixText" readonly aria-label="Correction to send back"></textarea>
+              <div class="step-actions"><button class="btn" id="btnFix">Copy correction</button></div>
+            </div>
+            <div class="step-actions">
+              <button class="btn primary" id="btnApply" disabled>Apply reply</button>
+              <button class="btn" id="btnAnyway" hidden>Apply anyway</button>
+              <button class="btn quiet" id="btnArbiter" hidden>Pick a random affordable move instead</button>
+            </div>
+          </div>
+        </li>
+      </ol>
+      <div class="relay-over" id="relayOver" hidden>
+        <h2 id="overTitle"></h2>
+        <p id="overSub"></p>
+        <div class="step-actions">
+          <button class="btn primary" id="oNew">New game</button>
+          <button class="btn" id="oPgn">Copy PGN</button>
+          <button class="btn" id="oResult">See the result</button>
+        </div>
+      </div>
+    </section>
+    <aside class="gallery" aria-label="Spectator">
+      <section class="call">
+        <h2>Who wins?</h2>
+        <div class="picks" role="group" aria-label="Your prediction">
+          <button data-pick="w"></button>
+          <button data-pick="draw">Draw</button>
+          <button data-pick="b"></button>
+        </div>
+        <div class="timeline" id="timeline" aria-hidden="true"></div>
+        <p class="call-note" id="callNote"></p>
+      </section>
+      <section class="feed-wrap" aria-label="Live feed">
+        <div class="feed-head">
+          <h2>Live feed</h2>
+        </div>
+        <div class="feed" id="feed"></div>
+        <div class="say-row">
+          <input id="comment" type="text" maxlength="300" placeholder="Say something to both players" aria-label="Say something to both players">
+          <button class="btn" id="btnSend">Send</button>
+        </div>
+      </section>
+    </aside>
+    </div>
+  </main>
+</div>
+
+<div class="modal" id="mSettings" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="sTitle">
+    <h2 id="sTitle">Settings</h2>
+    <p class="dialog-note">Saving starts a new game. Each name and personality becomes part of that player’s prompts.</p>
+    <div class="form-grid">
+      <fieldset><legend>White</legend>
+        <label class="field">Name<input id="sWName" maxlength="24"></label>
+        <label class="field">Personality<textarea id="sWPersona" rows="4" maxlength="600"></textarea></label>
+      </fieldset>
+      <fieldset><legend>Black</legend>
+        <label class="field">Name<input id="sBName" maxlength="24"></label>
+        <label class="field">Personality<textarea id="sBPersona" rows="4" maxlength="600"></textarea></label>
+      </fieldset>
+    </div>
+    <fieldset><legend>Money</legend>
+      <div class="money-grid">
+        <label class="field">Starting budget ($)<input id="sBudget" type="number" min="1" max="10000" inputmode="numeric"></label>
+        <label class="field">Largest offer ($)<input id="sMax" type="number" min="1" max="10000" inputmode="numeric"></label>
+        <label class="field">Fee per offer ($)<input id="sFee" type="number" min="0" max="1000" inputmode="numeric"></label>
+      </div>
+      <p class="sub-label">Cost to move each piece ($)</p>
+      <div class="cost-grid">
+        <label class="field">Pawn<input data-cost="P" type="number" min="0" max="1000" inputmode="numeric"></label>
+        <label class="field">Knight<input data-cost="N" type="number" min="0" max="1000" inputmode="numeric"></label>
+        <label class="field">Bishop<input data-cost="B" type="number" min="0" max="1000" inputmode="numeric"></label>
+        <label class="field">Rook<input data-cost="R" type="number" min="0" max="1000" inputmode="numeric"></label>
+        <label class="field">Queen<input data-cost="Q" type="number" min="0" max="1000" inputmode="numeric"></label>
+        <label class="field">King<input data-cost="K" type="number" min="0" max="1000" inputmode="numeric"></label>
+      </div>
+    </fieldset>
+    <fieldset><legend>Prompts</legend>
+      <label class="check"><input type="checkbox" id="sHear"> Include your comments and who you’re backing</label>
+      <label class="check"><input type="checkbox" id="sHints"> Include hints: which pieces are attacked, and which moves land on attacked squares</label>
+      <label class="check"><input type="checkbox" id="sShort"> Shorter prompts: send the full rules only in each side’s first prompt (keep one chat per side)</label>
+    </fieldset>
+    <div class="dialog-actions">
+      <button class="btn" id="sDefaults">Restore defaults</button>
+      <span class="spacer"></span>
+      <button class="btn" id="sCancel">Cancel</button>
+      <button class="btn primary" id="sSave">Save and start new game</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="mEnd" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="endTitle">
+    <div id="endBody"></div>
+    <div class="dialog-actions">
+      <button class="btn" id="ePgn">Copy PGN</button>
+      <span class="spacer"></span>
+      <button class="btn" id="eClose">Look at the board</button>
+      <button class="btn primary" id="eNew">New game</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- Minimal chess engine: legal moves, SAN, check/mate/draw detection ---------- */
+const Chess = (() => {
+  const FILES = 'abcdefgh';
+  const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const KN = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+  const KG = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+  const DIAG = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+  const ORTH = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  const QUEEN = DIAG.concat(ORTH);
+  const on = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+  // index 0 = a8, 7 = h8, 56 = a1, 63 = h1
+  const sqName = i => FILES[i & 7] + (8 - (i >> 3));
+  const sqIndex = s => (8 - Number(s[1])) * 8 + FILES.indexOf(s[0]);
+  const colorOf = p => (p ? (p === p.toUpperCase() ? 'w' : 'b') : null);
+  const other = s => (s === 'w' ? 'b' : 'w');
+
+  function fromFEN(fen) {
+    const [place, turn = 'w', cast = '-', ep = '-', half = '0', full = '1'] = fen.trim().split(/\s+/);
+    const board = new Array(64).fill(null);
+    let i = 0;
+    for (const ch of place) {
+      if (ch === '/') continue;
+      if (ch >= '1' && ch <= '8') i += Number(ch);
+      else board[i++] = ch;
+    }
+    return {
+      board,
+      turn,
+      castling: { K: cast.includes('K'), Q: cast.includes('Q'), k: cast.includes('k'), q: cast.includes('q') },
+      ep: ep === '-' ? null : sqIndex(ep),
+      half: Number(half) || 0,
+      full: Number(full) || 1,
+    };
+  }
+
+  function toFEN(st) {
+    const rows = [];
+    for (let r = 0; r < 8; r++) {
+      let row = '', empty = 0;
+      for (let c = 0; c < 8; c++) {
+        const p = st.board[r * 8 + c];
+        if (!p) { empty++; continue; }
+        if (empty) { row += empty; empty = 0; }
+        row += p;
+      }
+      if (empty) row += empty;
+      rows.push(row);
+    }
+    const k = st.castling;
+    const cast = (k.K ? 'K' : '') + (k.Q ? 'Q' : '') + (k.k ? 'k' : '') + (k.q ? 'q' : '') || '-';
+    return `${rows.join('/')} ${st.turn} ${cast} ${st.ep == null ? '-' : sqName(st.ep)} ${st.half} ${st.full}`;
+  }
+
+  // Squares of pieces of colour `by` that attack `sq` (pseudo-legal attacks).
+  function attackers(board, sq, by, firstOnly) {
+    const out = [];
+    const r = sq >> 3, c = sq & 7, w = by === 'w';
+    const P = w ? 'P' : 'p', N = w ? 'N' : 'n', B = w ? 'B' : 'b', R = w ? 'R' : 'r', Q = w ? 'Q' : 'q', K = w ? 'K' : 'k';
+    const hit = i => { out.push(i); return firstOnly; };
+    const pr = w ? r + 1 : r - 1;
+    for (const dc of [-1, 1]) {
+      const cc = c + dc;
+      if (on(pr, cc) && board[pr * 8 + cc] === P && hit(pr * 8 + cc)) return out;
+    }
+    for (const [dr, dc] of KN) {
+      const rr = r + dr, cc = c + dc;
+      if (on(rr, cc) && board[rr * 8 + cc] === N && hit(rr * 8 + cc)) return out;
+    }
+    for (const [dr, dc] of KG) {
+      const rr = r + dr, cc = c + dc;
+      if (on(rr, cc) && board[rr * 8 + cc] === K && hit(rr * 8 + cc)) return out;
+    }
+    for (const [dr, dc] of DIAG) {
+      let rr = r + dr, cc = c + dc;
+      while (on(rr, cc)) {
+        const p = board[rr * 8 + cc];
+        if (p) { if ((p === B || p === Q) && hit(rr * 8 + cc)) return out; break; }
+        rr += dr; cc += dc;
+      }
+    }
+    for (const [dr, dc] of ORTH) {
+      let rr = r + dr, cc = c + dc;
+      while (on(rr, cc)) {
+        const p = board[rr * 8 + cc];
+        if (p) { if ((p === R || p === Q) && hit(rr * 8 + cc)) return out; break; }
+        rr += dr; cc += dc;
+      }
+    }
+    return out;
+  }
+  const isAttacked = (board, sq, by) => attackers(board, sq, by, true).length > 0;
+  const kingSq = (board, side) => board.indexOf(side === 'w' ? 'K' : 'k');
+  const inCheck = st => isAttacked(st.board, kingSq(st.board, st.turn), other(st.turn));
+
+  function pseudo(st) {
+    const { board, turn } = st;
+    const opp = other(turn);
+    const moves = [];
+    const add = (from, to, extra) => moves.push(Object.assign({ from, to, piece: board[from], captured: board[to] }, extra));
+    for (let i = 0; i < 64; i++) {
+      const p = board[i];
+      if (!p || colorOf(p) !== turn) continue;
+      const r = i >> 3, c = i & 7, t = p.toUpperCase();
+      if (t === 'P') {
+        const dir = turn === 'w' ? -1 : 1, start = turn === 'w' ? 6 : 1, last = turn === 'w' ? 0 : 7;
+        const r1 = r + dir;
+        if (!on(r1, c)) continue;
+        const ahead = r1 * 8 + c;
+        if (!board[ahead]) {
+          if (r1 === last) for (const pr of 'QRBN') add(i, ahead, { promotion: pr });
+          else add(i, ahead);
+          const r2 = r + 2 * dir;
+          if (r === start && !board[r2 * 8 + c]) add(i, r2 * 8 + c, { double: true });
+        }
+        for (const dc of [-1, 1]) {
+          const cc = c + dc;
+          if (!on(r1, cc)) continue;
+          const to = r1 * 8 + cc, q = board[to];
+          if (q && colorOf(q) === opp) {
+            if (r1 === last) for (const pr of 'QRBN') add(i, to, { promotion: pr });
+            else add(i, to);
+          } else if (!q && st.ep === to) {
+            add(i, to, { enPassant: true, captured: turn === 'w' ? 'p' : 'P' });
+          }
+        }
+      } else if (t === 'N' || t === 'K') {
+        for (const [dr, dc] of t === 'N' ? KN : KG) {
+          const rr = r + dr, cc = c + dc;
+          if (!on(rr, cc)) continue;
+          const q = board[rr * 8 + cc];
+          if (!q || colorOf(q) === opp) add(i, rr * 8 + cc);
+        }
+        if (t === 'K' && i === (turn === 'w' ? 60 : 4) && !isAttacked(board, i, opp)) {
+          const rook = turn === 'w' ? 'R' : 'r';
+          const ks = turn === 'w' ? st.castling.K : st.castling.k;
+          const qs = turn === 'w' ? st.castling.Q : st.castling.q;
+          if (ks && board[i + 3] === rook && !board[i + 1] && !board[i + 2] &&
+              !isAttacked(board, i + 1, opp) && !isAttacked(board, i + 2, opp)) add(i, i + 2, { castle: 'K' });
+          if (qs && board[i - 4] === rook && !board[i - 1] && !board[i - 2] && !board[i - 3] &&
+              !isAttacked(board, i - 1, opp) && !isAttacked(board, i - 2, opp)) add(i, i - 2, { castle: 'Q' });
+        }
+      } else {
+        for (const [dr, dc] of t === 'B' ? DIAG : t === 'R' ? ORTH : QUEEN) {
+          let rr = r + dr, cc = c + dc;
+          while (on(rr, cc)) {
+            const q = board[rr * 8 + cc];
+            if (q && colorOf(q) === turn) break;
+            add(i, rr * 8 + cc);
+            if (q) break;
+            rr += dr; cc += dc;
+          }
+        }
+      }
+    }
+    return moves;
+  }
+
+  function makeMove(st, m) {
+    const board = st.board.slice();
+    const turn = st.turn, p = board[m.from];
+    board[m.from] = null;
+    board[m.to] = m.promotion ? (turn === 'w' ? m.promotion : m.promotion.toLowerCase()) : p;
+    if (m.enPassant) board[(m.from & ~7) | (m.to & 7)] = null;
+    if (m.castle === 'K') { board[m.from + 1] = board[m.from + 3]; board[m.from + 3] = null; }
+    if (m.castle === 'Q') { board[m.from - 1] = board[m.from - 4]; board[m.from - 4] = null; }
+    const castling = Object.assign({}, st.castling);
+    if (p === 'K') castling.K = castling.Q = false;
+    if (p === 'k') castling.k = castling.q = false;
+    for (const s of [m.from, m.to]) {
+      if (s === 63) castling.K = false;
+      if (s === 56) castling.Q = false;
+      if (s === 7) castling.k = false;
+      if (s === 0) castling.q = false;
+    }
+    const pawn = p === 'P' || p === 'p';
+    return {
+      board,
+      turn: other(turn),
+      castling,
+      ep: m.double ? (m.from + m.to) >> 1 : null,
+      half: pawn || m.captured ? 0 : st.half + 1,
+      full: turn === 'b' ? st.full + 1 : st.full,
+    };
+  }
+
+  function legalRaw(st) {
+    const out = [];
+    for (const m of pseudo(st)) {
+      const ns = makeMove(st, m);
+      if (!isAttacked(ns.board, kingSq(ns.board, st.turn), ns.turn)) { m.next = ns; out.push(m); }
+    }
+    return out;
+  }
+
+  function anyLegal(st) {
+    for (const m of pseudo(st)) {
+      const ns = makeMove(st, m);
+      if (!isAttacked(ns.board, kingSq(ns.board, st.turn), ns.turn)) return true;
+    }
+    return false;
+  }
+
+  // Legal moves with SAN (incl. disambiguation and +/# suffixes). Each move carries `.next` (resulting state).
+  function legalMoves(st) {
+    const moves = legalRaw(st);
+    for (const m of moves) {
+      const t = m.piece.toUpperCase();
+      let san;
+      if (m.castle) san = m.castle === 'K' ? 'O-O' : 'O-O-O';
+      else if (t === 'P') {
+        san = (m.captured ? FILES[m.from & 7] + 'x' : '') + sqName(m.to) + (m.promotion ? '=' + m.promotion : '');
+      } else {
+        let dis = '';
+        const rivals = moves.filter(o => o !== m && o.piece === m.piece && o.to === m.to);
+        if (rivals.length) {
+          const fileClash = rivals.some(o => (o.from & 7) === (m.from & 7));
+          const rankClash = rivals.some(o => (o.from >> 3) === (m.from >> 3));
+          dis = !fileClash ? FILES[m.from & 7] : !rankClash ? String(8 - (m.from >> 3)) : sqName(m.from);
+        }
+        san = t + dis + (m.captured ? 'x' : '') + sqName(m.to);
+      }
+      if (inCheck(m.next)) san += anyLegal(m.next) ? '+' : '#';
+      m.san = san;
+    }
+    return moves;
+  }
+
+  function insufficient(board) {
+    const rest = [];
+    board.forEach((p, i) => { if (p && p !== 'K' && p !== 'k') rest.push([p.toUpperCase(), i]); });
+    if (!rest.length) return true;
+    if (rest.length === 1 && (rest[0][0] === 'N' || rest[0][0] === 'B')) return true;
+    if (rest.every(([t]) => t === 'B')) return new Set(rest.map(([, i]) => ((i >> 3) + (i & 7)) & 1)).size === 1;
+    return false;
+  }
+
+  // Position identity for repetition (en passant only counts when a capture is really possible).
+  function posKey(st, legal) {
+    const [place, turn, cast, ep] = toFEN(st).split(' ');
+    const live = ep !== '-' && legal.some(m => m.enPassant);
+    return `${place} ${turn} ${cast} ${live ? ep : '-'}`;
+  }
+
+  // Forgiving parser: accepts SAN with/without x,+,#,=, "12...Qxb2", "0-0", UCI "e2e4", over/under-disambiguation.
+  function matchMove(input, legal) {
+    if (input == null || !legal || !legal.length) return null;
+    let s = String(input).trim().replace(/^\d+\s*\.+\s*/, '').replace(/^\.+\s*/, '');
+    s = (s.split(/\s+/)[0] || '').replace(/[^A-Za-z0-9=+#\-]/g, '');
+    if (/^[nrqk][a-h1-8]/.test(s) && s.length >= 3) s = s[0].toUpperCase() + s.slice(1);
+    const norm = x => x.replace(/[+#x=\-]/g, '').replace(/0/g, 'O');
+    const n = norm(s);
+    if (!n) return null;
+    if (n === 'OO' || n === 'OOO') return legal.find(m => m.castle === (n === 'OO' ? 'K' : 'Q')) || null;
+    let hits = legal.filter(m => norm(m.san) === n);
+    if (hits.length === 1) return hits[0];
+    let mm = n.match(/^([a-h][1-8])([a-h][1-8])([qrbnQRBN])?$/);
+    if (mm) {
+      const f = sqIndex(mm[1]), t = sqIndex(mm[2]), pr = (mm[3] || 'q').toUpperCase();
+      hits = legal.filter(m => m.from === f && m.to === t && (!m.promotion || m.promotion === pr));
+      if (hits.length === 1) return hits[0];
+    }
+    const tryLoose = str => {
+      const q = str.match(/^([NBRQKP])?([a-h])?([1-8])?([a-h][1-8])([NBRQ])?$/);
+      if (!q) return null;
+      const type = q[1] && q[1] !== 'P' ? q[1] : 'P', t = sqIndex(q[4]), pr = q[5] || 'Q';
+      const h = legal.filter(m => m.piece.toUpperCase() === type && m.to === t &&
+        (!q[2] || FILES[m.from & 7] === q[2]) && (!q[3] || String(8 - (m.from >> 3)) === q[3]) &&
+        (!m.promotion || m.promotion === pr));
+      return h.length === 1 ? h[0] : null;
+    };
+    return tryLoose(n) || (n[0] === 'b' ? tryLoose('B' + n.slice(1)) : null);
+  }
+
+  function perft(st, depth) {
+    if (depth === 0) return 1;
+    let n = 0;
+    for (const m of legalRaw(st)) n += depth === 1 ? 1 : perft(m.next, depth - 1);
+    return n;
+  }
+
+  return { START, FILES, fromFEN, toFEN, legalMoves, makeMove, inCheck, isAttacked, attackers, kingSq,
+           insufficient, posKey, matchMove, sqName, sqIndex, colorOf, other, perft };
+})();
+if (typeof module !== 'undefined') module.exports = Chess;
+</script>
+<script>
+(() => {
+'use strict';
+
+/* ---------- configuration ---------- */
+const MAX_PLIES = 300;
+const SIDE = { w: 'White', b: 'Black' };
+const PIECE = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' };
+const VALUE = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
+const SOLID = { K: '\u265A', Q: '\u265B', R: '\u265C', B: '\u265D', N: '\u265E', P: '\u265F\uFE0E' };
+const LINE = { K: '\u2654', Q: '\u2655', R: '\u2656', B: '\u2657', N: '\u2658', P: '\u2659' };
+const DEFAULTS = {
+  budget: 100, maxOffer: 20, fee: 1, hear: true, hints: true, short: false,
+  cost: { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 2 },
+  players: {
+    w: { name: 'Claude', persona: 'Calm, precise and a little smug. Treats money like tempo: spends it only when a move really matters, and makes generous-looking offers that hide a tactic. Checks every offer twice before accepting it.' },
+    b: { name: 'Rival', persona: 'A flashy showman who talks a big game. Loves a deal and hates running low on money. Will take a juicy offer if the money looks worth it, but hates being outplayed.' },
+  },
+};
+
+const clone = o => JSON.parse(JSON.stringify(o));
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clip = (v, n) => (v == null ? '' : String(v).trim().slice(0, n));
+const other = Chess.other;
+const debit = n => (n ? `\u2212$${n}` : '$0');
+const credit = n => (n ? `+$${n}` : '$0');
+const signed = n => (n >= 0 ? `+$${n}` : `\u2212$${-n}`);
+const numLabel = (side, n) => (side === 'w' ? `${n}.` : `${n}\u2026`);
+
+let S = clone(DEFAULTS);
+let G = null;
+const costOf = m => S.cost[m.piece.toUpperCase()];
+const turnLabel = g => `${SIDE[g.st.turn]} move ${g.st.full}`;
+
+const ui = {
+  board: $('#board'), arrows: $('#arrows'), seat: { w: $('#seat-w'), b: $('#seat-b') }, envelope: $('#envelope'),
+  chart: $('#chart'), legend: $('#legend'), moves: $('#moves'), feed: $('#feed'),
+  timeline: $('#timeline'), callNote: $('#callNote'), picks: [...document.querySelectorAll('[data-pick]')],
+  status: $('#status'), undo: $('#btnUndo'), comment: $('#comment'),
+  relayHead: $('#relayHead'), relayChip: $('#relayChip'), relayTitle: $('#relayTitle'), relaySub: $('#relaySub'),
+  relayLast: $('#relayLast'), relayLastText: $('#relayLastText'), relayNames: $('#relayNames'),
+  nameW: $('#nameW'), nameB: $('#nameB'), steps: $('#steps'), step: [null, $('#step1'), $('#step2'), $('#step3')],
+  copyLabel: $('#copyLabel'), chatLabel: $('#chatLabel'), pasteLabel: $('#pasteLabel'),
+  btnCopy: $('#btnCopy'), promptBox: $('#promptBox'), copyNote: $('#copyNote'), shortHint: $('#shortHint'),
+  replyBox: $('#replyBox'), checkLine: $('#checkLine'), fixBox: $('#fixBox'), fixLabel: $('#fixLabel'), fixText: $('#fixText'),
+  btnFix: $('#btnFix'), btnApply: $('#btnApply'), btnAnyway: $('#btnAnyway'), btnArbiter: $('#btnArbiter'),
+  relayOver: $('#relayOver'), overTitle: $('#overTitle'), overSub: $('#overSub'),
+};
+
+/* ---------- game state ---------- */
+function makePlayer(side) {
+  const p = S.players[side];
+  return { side, name: p.name, persona: p.persona, budget: S.budget, escrow: 0, lastSay: '', shown: S.budget,
+    stats: { spent: 0, fees: 0, paid: 0, received: 0, offers: 0, taken: 0, corrections: 0, fallbacks: 0 } };
+}
+
+function newGame() {
+  const st = Chess.fromFEN(Chess.START);
+  const legal = Chess.legalMoves(st);
+  G = {
+    st, legal,
+    players: { w: makePlayer('w'), b: makePlayer('b') },
+    pending: null, history: [], deals: [], comments: [], seen: { w: 0, b: 0 }, briefed: { w: false, b: false },
+    pos: new Map([[Chess.posKey(st, legal), 1]]),
+    pick: null, pickSince: 0, timeline: [], balances: [{ w: S.budget, b: S.budget }],
+    result: null, lastMove: null, popSq: -1, undo: [], last: null,
+    copied: false, prompt: null, check: { state: 'empty' }, note: '', toldDeaf: false, headKey: '',
+  };
+  ui.feed.innerHTML = '';
+  ui.envelope.dataset.key = '';
+  ui.replyBox.value = '';
+  ui.copyNote.hidden = true;
+  ui.nameW.value = S.players.w.name;
+  ui.nameB.value = S.players.b.name;
+  lastPickEv = null;
+  closeModal('#mEnd');
+  welcome();
+  render();
+}
+
+function affordability(g) {
+  const side = g.st.turn, me = g.players[side];
+  const deal = g.pending && g.pending.to === side ? g.pending : null;
+  const isDeal = m => !!deal && m.from === deal.from && m.to === deal.toSq && (m.promotion || null) === deal.promotion;
+  const affordable = g.legal.filter(m => costOf(m) <= me.budget || (isDeal(m) && costOf(m) <= me.budget + deal.amount));
+  return { side, deal, isDeal, affordable };
+}
+
+function terminal(g) {
+  const side = g.st.turn, os = other(side);
+  if (!g.legal.length) return Chess.inCheck(g.st) ? { winner: os, reason: 'checkmate' } : { winner: null, reason: 'stalemate' };
+  if (Chess.insufficient(g.st.board)) return { winner: null, reason: 'insufficient material' };
+  if (g.st.half >= 100) return { winner: null, reason: 'the 50-move rule' };
+  if ((g.pos.get(Chess.posKey(g.st, g.legal)) || 0) >= 3) return { winner: null, reason: 'threefold repetition' };
+  if (g.history.length >= MAX_PLIES) return { winner: null, reason: 'the move limit' };
+  if (!affordability(g).affordable.length) return { winner: os, reason: 'bankruptcy', loser: side };
+  return null;
+}
+
+/* ---------- reading a pasted reply ---------- */
+function extractJSON(text) {
+  const attempt = src => {
+    const t = src.replace(/```[a-zA-Z]*/g, ' ').trim();
+    const parse = s => { try { const j = JSON.parse(s); return j && typeof j === 'object' && !Array.isArray(j) ? j : null; } catch { return null; } };
+    const whole = parse(t);
+    if (whole && 'move' in whole) return whole;
+    for (let i = t.indexOf('{'); i >= 0; i = t.indexOf('{', i + 1)) {
+      let depth = 0, inStr = false, escNext = false;
+      for (let k = i; k < t.length; k++) {
+        const ch = t[k];
+        if (inStr) { if (escNext) escNext = false; else if (ch === '\\') escNext = true; else if (ch === '"') inStr = false; continue; }
+        if (ch === '"') inStr = true;
+        else if (ch === '{') depth++;
+        else if (ch === '}' && --depth === 0) {
+          const j = parse(t.slice(i, k + 1));
+          if (j && 'move' in j) return j;
+          break;
+        }
+      }
+    }
+    return null;
+  };
+  // second pass straightens curly quotes, which some chat apps produce when copying
+  return attempt(text) || attempt(text.replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"').replace(/[\u2018\u2019]/g, "'"));
+}
+
+function evalOffer(o, replies, budget) {
+  const label = clip(o.move, 24);
+  if (!replies.length) return { ok: false, label, reason: 'over' };
+  const target = Chess.matchMove(o.move, replies);
+  if (!target) return { ok: false, label, reason: 'illegal' };
+  let amount = Math.floor(parseFloat(String(o.amount).replace(/[^0-9.]/g, '')));
+  if (!(amount >= 1)) return { ok: false, label, reason: 'amount' };
+  const room = budget - S.fee;
+  if (room < 1) return { ok: false, label, reason: 'broke' };
+  let note = '';
+  if (amount > S.maxOffer) { amount = S.maxOffer; note = ` (capped at $${S.maxOffer})`; }
+  if (amount > room) { amount = room; note = ' (everything they had left)'; }
+  return { ok: true, target, amount, note, label };
+}
+
+function readReply(g, raw) {
+  const text = String(raw || '').trim();
+  if (!text) return { state: 'empty' };
+  const side = g.st.turn, me = g.players[side], aff = affordability(g), label = turnLabel(g);
+  let j = extractJSON(text), plain = false;
+  if (!j) {
+    const m = text.length <= 16 ? Chess.matchMove(text, g.legal) : null;
+    if (!m) return { state: 'bad', human: 'There’s no JSON object in that text. Copy the model’s whole reply and paste it again.', short: 'no JSON in it', model: 'I could not find a JSON object in your reply.' };
+    j = { move: text };
+    plain = true;
+  }
+  let mismatch = null;
+  if (j.turn != null && String(j.turn).trim()) {
+    const t = String(j.turn).toLowerCase();
+    const said = /white/.test(t) ? 'w' : /black/.test(t) ? 'b' : null;
+    const num = (t.match(/\d+/) || [])[0];
+    if ((said && said !== side) || (num && Number(num) !== g.st.full)) mismatch = clip(j.turn, 40);
+  }
+  const m = Chess.matchMove(j.move, g.legal);
+  const mv = clip(j.move, 24);
+  if (mismatch && !m) return { state: 'bad', human: `This reply is labelled “${mismatch}”, but it’s ${label}. It looks like an old reply, or one from the other chat.`, model: null };
+  if (!m) {
+    if (!mv) return { state: 'bad', human: 'The reply has no move in it.', short: 'no move in it', model: 'Your reply had no "move".' };
+    return { state: 'bad', human: `“${mv}” isn’t a legal move for ${SIDE[side]} right now.`, short: `“${mv}” isn’t legal`, model: `"${mv}" is not a legal move for ${SIDE[side]} in this position.` };
+  }
+  if (!aff.affordable.includes(m)) {
+    return { state: 'bad', human: `${m.san} costs $${costOf(m)}, but ${me.name} only has $${me.budget}.`, short: `couldn’t afford ${m.san}`, model: `You can't afford ${m.san}: it costs $${costOf(m)} and you have $${me.budget}.` };
+  }
+  const took = aff.isDeal(m);
+  const after = me.budget + (took ? aff.deal.amount : 0) - costOf(m);
+  const offer = j.offer && typeof j.offer === 'object' && j.offer.move ? evalOffer(j.offer, Chess.legalMoves(m.next), after) : null;
+  const r = { state: mismatch ? 'warn' : 'ok', move: m, json: j, plain, took, offer, mismatch };
+  r.preview = preview(g, r, aff);
+  if (mismatch) r.human = `This reply is labelled “${mismatch}”, but it’s ${label}. Check it came from ${me.name}’s chat.`;
+  return r;
+}
+
+function preview(g, r, aff) {
+  const side = g.st.turn, me = esc(g.players[side].name), opp = esc(g.players[other(side)].name);
+  let s = `${me} plays <b class="san">${esc(r.move.san)}</b> for $${costOf(r.move)}.`;
+  if (r.took) s += ` That’s the move ${opp} paid for, so ${me} collects $${aff.deal.amount}.`;
+  else if (aff.deal) s += ` ${me} turns down ${opp}’s $${aff.deal.amount} offer.`;
+  const o = r.offer;
+  if (o && o.ok) s += ` Then ${me} offers ${opp} $${o.amount}${o.note} to play <b class="san">${esc(o.target.san)}</b>.`;
+  else if (o && o.reason === 'illegal') s += ` The offer for “${esc(o.label)}” isn’t a legal reply, so it will be skipped.`;
+  else if (o && o.reason === 'amount') s += ' The offer has no amount, so it will be skipped.';
+  else if (o && o.reason === 'broke') s += ` ${me} can’t afford an offer, so it will be skipped.`;
+  if (r.plain) s += ' It’s a plain move with no JSON, so there’s no offer or message.';
+  return s;
+}
+
+/* ---------- applying a move ---------- */
+function snapshot(g) {
+  return {
+    st: g.st, legal: g.legal, players: clone(g.players), pending: g.pending ? Object.assign({}, g.pending) : null,
+    history: g.history.slice(), deals: g.deals.slice(), pos: new Map(g.pos), timeline: g.timeline.slice(),
+    balances: g.balances.slice(), seen: Object.assign({}, g.seen), briefed: Object.assign({}, g.briefed),
+    lastMove: g.lastMove, result: g.result, last: g.last,
+  };
+}
+
+function applyReply(r, fallback) {
+  const g = G;
+  if (g.result || !r || !r.move) return;
+  const side = g.st.turn, aff = affordability(g);
+  g.undo.push(snapshot(g));
+  if (g.prompt) g.seen[side] = g.prompt.seenTo;
+  g.briefed[side] = true;
+  const d = fallback
+    ? { move: r.move, say: '', offer: null, fallback: true }
+    : { move: r.move, say: clip(r.json.say, 240), offer: r.json.offer };
+  apply(g, side, aff, d);
+  g.copied = false;
+  g.note = '';
+  ui.replyBox.value = '';
+  ui.copyNote.hidden = true;
+  render();
+  if (!g.result) ui.btnCopy.focus({ preventScroll: true });
+}
+
+function apply(g, side, aff, d) {
+  const os = other(side), me = g.players[side], opp = g.players[os];
+  const m = d.move, n = g.st.full, deal = aff.deal, ply = g.history.length;
+  let took = false;
+  if (deal) {
+    took = aff.isDeal(m);
+    if (took) {
+      me.budget += deal.amount; me.stats.received += deal.amount;
+      opp.stats.paid += deal.amount; opp.stats.taken++;
+    } else {
+      opp.budget += deal.amount;
+    }
+    opp.escrow = 0;
+    g.deals.push(Object.assign({}, deal, { outcome: took ? 'accepted' : 'turned down' }));
+    g.pending = null;
+  }
+  const c = costOf(m);
+  me.budget -= c;
+  me.stats.spent += c;
+  if (d.fallback) me.stats.fallbacks++;
+  g.st = m.next;
+  g.legal = Chess.legalMoves(g.st);
+  const key = Chess.posKey(g.st, g.legal);
+  g.pos.set(key, (g.pos.get(key) || 0) + 1);
+  g.lastMove = { from: m.from, to: m.to };
+  g.popSq = m.to;
+  g.history.push({ side, san: m.san, cost: c, took, dealAmt: took ? deal.amount : 0, fallback: !!d.fallback, n });
+  g.timeline.push(g.pick);
+
+  post('move', `<span class="mn">${numLabel(side, n)}</span> ${who(side)} <span class="san">${esc(m.san)}</span>${d.fallback ? ' <span class="note">random pick</span>' : ''}`,
+    { text: debit(c), cls: 'debit' }, ply);
+  if (took) post('take', `${who(side)} accepted ${esc(opp.name)}’s offer for ${esc(deal.san)}.`, { text: credit(deal.amount), cls: 'credit' }, ply);
+  else if (deal) post('decline', `${who(side)} turned down the offer for ${esc(deal.san)}. The $${deal.amount} goes back to ${who(os)}.`, null, ply);
+  if (d.say) { me.lastSay = d.say; post('say', `${who(side)} <span class="q">“${esc(d.say)}”</span>`, null, ply); }
+  const sent = d.offer ? offer(g, side, d.offer, ply) : null;
+  g.balances.push({ w: g.players.w.budget + g.players.w.escrow, b: g.players.b.budget + g.players.b.escrow });
+
+  let summary = `${numLabel(side, n)} ${esc(me.name)} played <b class="san">${esc(m.san)}</b> for $${c}`;
+  if (took) summary += ` and collected $${deal.amount}`;
+  if (sent) summary += `, then offered $${sent.amount} for <b class="san">${esc(sent.san)}</b>`;
+  g.last = summary + '.';
+
+  const t = terminal(g);
+  if (t) finish(g, t, ply);
+}
+
+function offer(g, side, o, ply) {
+  const os = other(side), me = g.players[side];
+  if (!g.legal.length || typeof o !== 'object' || !o || !o.move) return null;
+  const e = evalOffer(o, g.legal, me.budget);
+  if (!e.ok) {
+    const why = e.reason === 'illegal' ? `for “${esc(e.label)}”, which isn’t a legal reply`
+      : e.reason === 'amount' ? 'without an amount' : 'but couldn’t afford one';
+    post('void', `${who(side)} tried to make an offer ${why}, so it was skipped.`, null, ply);
+    return null;
+  }
+  me.budget -= e.amount + S.fee;
+  me.escrow = e.amount;
+  me.stats.fees += S.fee;
+  me.stats.offers++;
+  g.pending = { by: side, to: os, san: e.target.san, from: e.target.from, toSq: e.target.to, promotion: e.target.promotion || null, amount: e.amount, n: g.st.full };
+  post('offer', `${who(side)} offers ${who(os)} money to play <span class="san">${esc(e.target.san)}</span>${e.note}.`, { text: `$${e.amount}`, cls: 'kraft' }, ply);
+  return { amount: e.amount, san: e.target.san };
+}
+
+function finish(g, res, ply) {
+  if (g.result) return;
+  g.result = res;
+  if (g.pending) { const p = g.players[g.pending.by]; p.budget += p.escrow; p.escrow = 0; g.pending = null; }
+  const h = headline(res);
+  post('end', `${esc(h.title)}. <span class="end-sub">${esc(h.sub)}</span>`, null, ply);
+  render();
+  showEnd();
+}
+
+function headline(r) {
+  const P = G.players;
+  if (r.reason === 'checkmate') return { title: `${P[r.winner].name} wins by checkmate`, sub: `${P[other(r.winner)].name} has no legal move out of check.` };
+  if (r.reason === 'bankruptcy') return { title: `${P[r.winner].name} wins: ${P[r.loser].name} is bankrupt`, sub: `${P[r.loser].name} couldn’t pay for a single legal move.` };
+  return { title: 'Draw', sub: `By ${r.reason}.` };
+}
+
+function undo() {
+  const g = G, s = g.undo.pop();
+  if (!s) return;
+  const ply = s.history.length, h = g.history[ply];
+  Object.assign(g, s);
+  g.copied = false;
+  g.note = '';
+  ui.replyBox.value = '';
+  ui.feed.querySelectorAll(`[data-ply="${ply}"]`).forEach(el => el.classList.add('undone'));
+  if (h) post('sys', `Took back ${numLabel(h.side, h.n)} ${esc(h.san)}. It’s ${who(g.st.turn)}’s turn again.`);
+  ui.envelope.dataset.key = '';
+  closeModal('#mEnd');
+  render();
+}
+
+/* ---------- prompts ---------- */
+function buildPrompt(g, side, full) {
+  const me = g.players[side], os = other(side), opp = g.players[os], c = S.cost, aff = affordability(g);
+  const { deal, isDeal, affordable } = aff;
+  const turn = turnLabel(g);
+  const costs = `pawn $${c.P}, knight $${c.N}, bishop $${c.B}, rook $${c.R}, queen $${c.Q}, king $${c.K}`;
+  const L = [];
+  if (full) {
+    L.push(`You are ${me.name}, playing ${SIDE[side]} in a chess variant called Deal Chess, against ${opp.name}, who plays ${SIDE[os]}. ${opp.name} is a different AI in a different chat; a human is passing messages between you. This is a game, and all money in it is play money.`);
+    L.push(`Your personality: ${me.persona}`);
+    L.push('', 'RULES');
+    L.push('- Normal chess rules. Checkmate wins. Stalemate, threefold repetition, the 50-move rule and insufficient material are draws.');
+    L.push(`- Every move costs play money, paid by the player who makes it: ${costs} (castling counts as a king move).`);
+    L.push(`- Both players started with $${S.budget}. If it is your turn and you cannot afford any legal move, you are bankrupt and lose immediately.`);
+    L.push(`- OFFERS: along with your move you may offer your opponent money to play one specific move as their very next move. The money is held until they move. If they play exactly that move they receive it (credited before they pay for the move); otherwise it comes back to you. Each valid offer costs a $${S.fee} fee that isn't refunded, and offers are capped at $${S.maxOffer}.`);
+    L.push('- Offers are part of the strategy. A good offer pays for a move that looks attractive to your opponent but actually helps you, for example by setting up a tactic or costing them time or money. Your opponent can do the same to you, so when you receive an offer, consider why they want that move, and accept only if the money is worth more than the effect on your position. Money keeps you in the game; position wins it.');
+    L.push('', 'Reply with ONLY a JSON object, no markdown fences, no other text:');
+    L.push(`{"turn": "${turn}", "move": "...", "offer": null, "say": "..."}`);
+    L.push(`- "turn": copy exactly "${turn}". The human uses it to check replies.`);
+    L.push('- "move": copy one move exactly as written in the AFFORDABLE MOVES list below.');
+    L.push('- "offer": null, or {"move": "<SAN of a legal reply for your opponent in the position after your move>", "amount": <whole dollars>}.');
+    L.push('- "say": one short line (max 25 words) that your opponent will hear. Stay in character; playful table talk is welcome.');
+  } else {
+    L.push(`${me.name}, it's your turn again in Deal Chess (you play ${SIDE[side]} against ${opp.name}). Same rules as before, all with play money: moves cost ${costs}; you lose if you can't afford any legal move; an offer is paid only if the other side plays exactly the named move.`);
+  }
+  L.push('', `=== POSITION: ${turn} (you) ===`);
+  L.push(ascii(g.st.board));
+  L.push(`FEN: ${Chess.toFEN(g.st)}`);
+  L.push(`Moves so far: ${historyText(g) || '(none, this is the first move)'}`);
+  if (Chess.inCheck(g.st)) L.push('You are IN CHECK.');
+  L.push(`Material (P1 N3 B3 R5 Q9): you ${material(g.st.board, side)}, ${opp.name} ${material(g.st.board, os)}.`);
+  L.push(`Money: you $${me.budget}; ${opp.name} $${opp.budget}${opp.escrow ? ` (plus $${opp.escrow} held for their offer to you)` : ''}.`);
+  if (S.hints) L.push(`Your pieces under attack: ${threats(g.st, side) || 'none'}.`);
+  const recent = g.deals.slice(-4).map(x => `move ${x.n}: ${g.players[x.by].name} offered ${g.players[x.to].name} $${x.amount} to play ${x.san} (${x.outcome})`);
+  if (recent.length) L.push(`Recent offers: ${recent.join('; ')}.`);
+  if (opp.lastSay) L.push(`${opp.name} just said: "${opp.lastSay}"`);
+  L.push('');
+  if (deal) {
+    const bm = g.legal.find(isDeal);
+    const bc = bm ? costOf(bm) : 0, net = deal.amount - bc;
+    L.push(`OFFER ON THE TABLE: ${opp.name} will pay you $${deal.amount} if you play ${deal.san} now. ${deal.san} costs $${bc}, so accepting nets you ${net >= 0 ? '+' : '-'}$${Math.abs(net)}. Why might they want you to play it?`);
+  } else {
+    L.push('No offer is on the table for you this turn.');
+  }
+  L.push('', `AFFORDABLE MOVES (cost${S.hints ? '; ⚠ = the moved piece would stand on a square your opponent attacks' : ''}):`);
+  L.push(affordable.map(m => `${m.san} $${costOf(m)}${S.hints && hangs(m, os) ? ' ⚠' : ''}`).join(', '));
+  const dear = g.legal.filter(m => !affordable.includes(m));
+  if (dear.length) L.push(`Too expensive right now: ${dear.map(m => `${m.san} $${costOf(m)}`).join(', ')}`);
+  let seenTo = g.seen[side];
+  if (S.hear) {
+    L.push('', `SPECTATOR: the human ${pickPhrase(g)}.`);
+    const fresh = g.comments.slice(g.seen[side]);
+    seenTo = g.comments.length;
+    if (fresh.length) L.push(`New comments from the human: ${fresh.map(x => `"${x.text}"`).join(' | ')} (react in "say" if you like; you don't have to do what they say).`);
+  }
+  L.push('');
+  if (full) L.push('Respond now with the JSON object only.');
+  else L.push(`Reply with ONLY: {"turn": "${turn}", "move": "<copied from the list>", "offer": null or {"move": "<their reply>", "amount": <dollars>}, "say": "<max 25 words>"}`);
+  return { text: L.join('\n'), seenTo };
+}
+
+function buildCorrection(g, problem) {
+  const side = g.st.turn, me = g.players[side], aff = affordability(g), turn = turnLabel(g);
+  return [
+    `That reply couldn't be used: ${problem}`,
+    `You are still ${me.name}, playing ${SIDE[side]} (${turn}). Reply again with ONLY the JSON object:`,
+    `{"turn": "${turn}", "move": "...", "offer": null, "say": "..."}`,
+    `"move" must be copied exactly from your affordable moves: ${aff.affordable.map(m => `${m.san} $${costOf(m)}`).join(', ')}`,
+  ].join('\n');
+}
+
+const hangs = (m, os) => m.piece.toUpperCase() !== 'K' && Chess.isAttacked(m.next.board, m.to, os);
+
+function threats(st, side) {
+  const os = other(side), out = [];
+  for (let i = 0; i < 64; i++) {
+    const p = st.board[i];
+    if (!p || Chess.colorOf(p) !== side || p.toUpperCase() === 'K') continue;
+    const att = Chess.attackers(st.board, i, os);
+    if (!att.length) continue;
+    const def = Chess.attackers(st.board, i, side).length > 0;
+    out.push(`${PIECE[p.toUpperCase()]} ${Chess.sqName(i)} (attacked by ${att.map(a => `${PIECE[st.board[a].toUpperCase()]} ${Chess.sqName(a)}`).join(', ')}; ${def ? 'defended' : 'undefended'})`);
+  }
+  return out.join('; ');
+}
+
+function pickPhrase(g) {
+  if (!g.pick) return "running this game hasn't picked a winner yet";
+  if (g.pick === 'draw') return 'running this game is predicting a draw';
+  return `running this game is backing ${g.players[g.pick].name} (${SIDE[g.pick]}) to win`;
+}
+
+function material(board, side) {
+  let s = 0;
+  for (const p of board) if (p && Chess.colorOf(p) === side) s += VALUE[p.toUpperCase()];
+  return s;
+}
+
+function ascii(board) {
+  const rows = ['  a b c d e f g h'];
+  for (let r = 0; r < 8; r++) {
+    let row = `${8 - r} `;
+    for (let c = 0; c < 8; c++) row += (board[r * 8 + c] || '.') + ' ';
+    rows.push(row + (8 - r));
+  }
+  rows.push('  a b c d e f g h', '(UPPERCASE = White, lowercase = Black)');
+  return rows.join('\n');
+}
+
+const historyText = g => g.history.map((h, i) => (h.side === 'w' ? `${h.n}. ` : i === 0 ? `${h.n}... ` : '') + h.san).join(' ');
+
+function pgn(g) {
+  const res = !g.result ? '*' : g.result.winner === 'w' ? '1-0' : g.result.winner === 'b' ? '0-1' : '1/2-1/2';
+  const d = new Date(), pad = x => String(x).padStart(2, '0');
+  const tags = [['Event', 'Deal Chess'], ['Site', 'Relay'], ['Date', `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`],
+    ['Round', '-'], ['White', g.players.w.name], ['Black', g.players.b.name], ['Result', res]];
+  if (g.result) tags.push(['Termination', g.result.reason]);
+  const moves = g.history.map(h => `${h.side === 'w' ? `${h.n}.` : `${h.n}...`} ${h.san} {$${h.cost}${h.took ? `, accepted a $${h.dealAmt} offer` : ''}${h.fallback ? ', random pick' : ''}}`);
+  return `${tags.map(([k, v]) => `[${k} "${String(v).replace(/"/g, "'")}"]`).join('\n')}\n\n${moves.concat(res).join(' ')}\n`;
+}
+
+/* ---------- clipboard ---------- */
+async function copyText(text, sourceEl) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; }
+  } catch { /* fall through */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (ok) return true;
+  } catch { /* fall through */ }
+  if (sourceEl) { sourceEl.focus(); sourceEl.select(); }
+  return false;
+}
+
+function flashButton(btn, text, idle) {
+  btn.textContent = text;
+  clearTimeout(btn._t);
+  btn._t = setTimeout(() => { btn.textContent = idle; }, 1800);
+}
+
+/* ---------- feed ---------- */
+let lastPickEv = null;
+const who = side => `<span class="who ${side}">${esc(G.players[side].name)}</span>`;
+
+function post(type, body, amount, ply) {
+  const div = document.createElement('div');
+  div.className = `ev ev-${type}`;
+  if (ply != null) div.dataset.ply = ply;
+  div.innerHTML = `<div class="ev-body">${body}</div>${amount ? `<div class="amt ${amount.cls || ''}">${amount.text}</div>` : ''}`;
+  const stick = ui.feed.scrollHeight - ui.feed.scrollTop - ui.feed.clientHeight < 80;
+  ui.feed.appendChild(div);
+  if (stick) ui.feed.scrollTop = ui.feed.scrollHeight;
+  return div;
+}
+
+function welcome() {
+  ui.feed.querySelectorAll('[data-welcome]').forEach(el => el.remove());
+  const c = S.cost;
+  const lines = [
+    `You’re the messenger. For each turn, copy the prompt into that player’s chat, paste the JSON reply back, then apply it. The app checks the move, moves the money and updates the board.`,
+    `${who('w')} plays White and ${who('b')} plays Black. Every move is paid for: pawn $${c.P}, knight $${c.N}, bishop $${c.B}, rook $${c.R}, queen $${c.Q}, king $${c.K}. Each player starts with $${S.budget}, and a player who can’t afford any legal move is bankrupt and loses.`,
+    `After moving, a player can offer the other up to $${S.maxOffer} (plus a $${S.fee} fee) to play one specific move next. Play it and the money is yours, but there’s often a catch.`,
+    'Pick a winner and leave comments here. Both players read them in their next prompt.',
+  ];
+  const first = ui.feed.firstChild;
+  lines.forEach(l => {
+    const div = document.createElement('div');
+    div.className = 'ev ev-sys';
+    div.dataset.welcome = '1';
+    div.innerHTML = `<div class="ev-body">${l}</div>`;
+    ui.feed.insertBefore(div, first);
+  });
+}
+
+function setPick(k) {
+  const g = G;
+  if (g.result || g.pick === k) return;
+  g.pick = k;
+  g.pickSince = g.history.length;
+  const text = `You’re backing ${k === 'draw' ? 'a draw' : who(k)}${g.history.length ? ` from move ${g.st.full}` : ''}.`;
+  if (lastPickEv && ui.feed.lastElementChild === lastPickEv) lastPickEv.querySelector('.ev-body').innerHTML = text;
+  else lastPickEv = post('pick', text);
+  render();
+}
+
+function sendComment() {
+  const t = ui.comment.value.trim();
+  if (!t) return;
+  G.comments.push({ ply: G.history.length, text: t.slice(0, 300) });
+  post('you', `<span class="you-name">You:</span> ${esc(t)}`);
+  ui.comment.value = '';
+  if (!S.hear && !G.toldDeaf) {
+    G.toldDeaf = true;
+    post('pick', 'Comments aren’t going into the prompts right now. Turn that on in Settings.');
+  }
+  renderRelay();
+}
+
+function score() {
+  const g = G, key = g.result ? (g.result.winner || 'draw') : null;
+  const n = g.timeline.length, right = g.timeline.filter(p => p === key).length;
+  return { key, n, right, pct: n ? Math.round((right / n) * 100) : 0, any: !!g.pick, final: g.pick };
+}
+
+const pickLabel = k => (k === 'draw' ? 'a draw' : k ? G.players[k].name : 'nobody');
+
+/* ---------- rendering ---------- */
+function render() {
+  renderBoard();
+  renderSeat('w');
+  renderSeat('b');
+  renderEnvelope();
+  renderCall();
+  renderLedger();
+  renderRelay();
+  renderControls();
+}
+
+function renderRelay() {
+  const g = G;
+  ui.relayLast.hidden = !g.last;
+  if (g.last) ui.relayLastText.innerHTML = `Applied: ${g.last}`;
+  const over = !!g.result;
+  ui.relayHead.hidden = over;
+  ui.steps.hidden = over;
+  ui.relayNames.hidden = over || g.history.length > 0;
+  ui.relayOver.hidden = !over;
+  if (over) {
+    const h = headline(g.result);
+    ui.overTitle.textContent = `${h.title}.`;
+    ui.overSub.textContent = `${h.sub} Copy the PGN to keep the game, or undo the last move if a reply was pasted by mistake.`;
+    return;
+  }
+
+  const side = g.st.turn, me = g.players[side], name = esc(me.name);
+  ui.relayChip.className = `chip ${side}`;
+  ui.relayTitle.textContent = `${me.name} to play`;
+  ui.relaySub.textContent = `${SIDE[side]}, move ${g.st.full}`;
+  const headKey = String(g.history.length);
+  if (g.headKey !== headKey) {
+    if (g.headKey) { ui.relayHead.classList.remove('switch'); void ui.relayHead.offsetWidth; ui.relayHead.classList.add('switch'); }
+    g.headKey = headKey;
+  }
+
+  const full = !S.short || !g.briefed[side];
+  g.prompt = Object.assign(buildPrompt(g, side, full), { full });
+  if (ui.promptBox.value !== g.prompt.text) ui.promptBox.value = g.prompt.text;
+  ui.shortHint.hidden = full;
+  ui.copyLabel.innerHTML = `Copy ${name}’s prompt`;
+  ui.chatLabel.innerHTML = `Paste it into ${name}’s chat`;
+  ui.pasteLabel.innerHTML = `Paste ${name}’s reply here`;
+  ui.replyBox.placeholder = `{"turn": "${turnLabel(g)}", "move": "…", "offer": null, "say": "…"}`;
+
+  const r = g.check = readReply(g, ui.replyBox.value);
+  const hasReply = r.state !== 'empty';
+  const setStep = (i, cls) => { ui.step[i].className = `step${cls ? ` ${cls}` : ''}`; };
+  setStep(1, g.copied || hasReply ? 'done' : 'current');
+  setStep(2, hasReply ? 'done' : g.copied ? 'current' : '');
+  setStep(3, hasReply ? 'current' : '');
+
+  const line = ui.checkLine;
+  if (r.state === 'empty') {
+    line.className = 'check-line';
+    line.innerHTML = g.note || `Waiting for ${name}’s reply.`;
+  } else if (r.state === 'ok') {
+    line.className = 'check-line ok';
+    line.innerHTML = `<span class="mark" aria-hidden="true">✓</span>${r.preview}`;
+  } else if (r.state === 'warn') {
+    line.className = 'check-line warn';
+    line.innerHTML = `<span class="mark" aria-hidden="true">!</span>${esc(r.human)} ${r.preview}`;
+  } else {
+    line.className = 'check-line bad';
+    line.innerHTML = `<span class="mark" aria-hidden="true">✕</span>${esc(r.human)}`;
+  }
+  ui.btnApply.disabled = r.state !== 'ok';
+  ui.btnAnyway.hidden = r.state !== 'warn';
+  ui.btnArbiter.hidden = r.state !== 'bad';
+  const needsFix = r.state === 'bad' && !!r.model;
+  ui.fixBox.hidden = !needsFix;
+  if (needsFix) {
+    ui.fixLabel.innerHTML = `Send this correction back to ${name}’s chat, then paste the new reply above.`;
+    const txt = buildCorrection(g, r.model);
+    if (ui.fixText.value !== txt) ui.fixText.value = txt;
+  }
+}
+
+function pieceHTML(p, pop) {
+  const t = p.toUpperCase(), white = p === t;
+  return `<span class="pc ${white ? 'pw' : 'pb'}${pop ? ' pop' : ''}"><span class="f">${SOLID[t]}</span><span class="o">${LINE[t]}</span></span>`;
+}
+
+function renderBoard() {
+  const g = G, b = g.st.board;
+  const checkSq = Chess.inCheck(g.st) ? Chess.kingSq(b, g.st.turn) : -1;
+  const lure = g.pending ? [g.pending.from, g.pending.toSq] : [];
+  let html = '';
+  for (let i = 0; i < 64; i++) {
+    const r = i >> 3, c = i & 7;
+    const cls = ['sq', (r + c) & 1 ? 'd' : 'l'];
+    if (g.lastMove && (g.lastMove.from === i || g.lastMove.to === i)) cls.push('mark');
+    if (i === checkSq) cls.push('check');
+    if (lure.includes(i)) cls.push('lure');
+    let inner = '';
+    if (c === 0) inner += `<span class="coord rk">${8 - r}</span>`;
+    if (r === 7) inner += `<span class="coord fl">${Chess.FILES[c]}</span>`;
+    if (b[i]) inner += pieceHTML(b[i], i === g.popSq);
+    html += `<div class="${cls.join(' ')}">${inner}</div>`;
+  }
+  ui.board.innerHTML = html;
+  ui.board.setAttribute('aria-label', `Chess board, ${SIDE[g.st.turn]} to move. Position ${Chess.toFEN(g.st)}`);
+  g.popSq = -1;
+  renderArrow();
+}
+
+function renderArrow() {
+  const p = G.pending;
+  if (!p) { ui.arrows.innerHTML = ''; return; }
+  const x1 = (p.from & 7) + 0.5, y1 = (p.from >> 3) + 0.5, x2 = (p.toSq & 7) + 0.5, y2 = (p.toSq >> 3) + 0.5;
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+  const ex = x2 - (dx / len) * 0.28, ey = y2 - (dy / len) * 0.28;
+  const label = `$${p.amount}`, w = 0.24 + label.length * 0.17;
+  let mx = (x1 + ex) / 2, my = (y1 + ey) / 2;
+  if (len < 1.6) {
+    // short arrow: push the price tag off the line, toward the middle of the board
+    let px = -dy / len, py = dx / len;
+    if ((4 - mx) * px + (4 - my) * py < 0) { px = -px; py = -py; }
+    mx += px * 0.5; my += py * 0.5;
+  }
+  mx = Math.min(8 - w / 2 - 0.04, Math.max(w / 2 + 0.04, mx));
+  my = Math.min(7.77, Math.max(0.23, my));
+  ui.arrows.innerHTML =
+    `<defs><marker id="lureHead" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="lure-head"/></marker></defs>` +
+    `<line class="lure-line" x1="${x1}" y1="${y1}" x2="${ex.toFixed(3)}" y2="${ey.toFixed(3)}" marker-end="url(#lureHead)"/>` +
+    `<g class="lure-tag" transform="translate(${mx.toFixed(3)} ${my.toFixed(3)})"><rect x="${(-w / 2).toFixed(3)}" y="-0.19" width="${w.toFixed(3)}" height="0.38" rx="0.19"/><text x="0" y="0">${label}</text></g>`;
+}
+
+function buildSeat(side) {
+  ui.seat[side].innerHTML =
+    `<span class="chip ${side}" aria-hidden="true"></span>` +
+    `<div><div class="seat-name"><span data-f="name"></span><span class="seat-side">${SIDE[side]}</span></div><div class="seat-state" data-f="state"></div></div>` +
+    `<div class="balance-box"><div class="balance" data-f="bal"></div><div class="escrow" data-f="escrow"></div></div>` +
+    `<div class="seat-books" data-f="books"></div><div class="seat-quote" data-f="quote"></div>`;
+}
+
+function renderSeat(side) {
+  const g = G, p = g.players[side], el = ui.seat[side];
+  const f = k => el.querySelector(`[data-f="${k}"]`);
+  const toMove = !g.result && g.st.turn === side;
+  el.classList.toggle('active', toMove);
+  f('name').textContent = p.name;
+  let state;
+  if (g.result) {
+    state = g.result.winner === side ? '<span class="live">Winner</span>'
+      : g.result.winner ? (g.result.reason === 'bankruptcy' && g.result.loser === side ? 'Bankrupt' : 'Lost') : 'Draw';
+  } else if (toMove) {
+    const a = affordability(g).affordable.length, n = g.legal.length;
+    state = `<span class="live">Their turn</span>${a < n ? `, can afford ${a} of ${n} legal moves` : ''}`;
+  } else state = 'Waiting';
+  f('state').innerHTML = state;
+
+  const bal = f('bal');
+  bal.innerHTML = `<small>$</small>${p.budget}`;
+  bal.setAttribute('aria-label', `${p.name} balance ${p.budget} dollars`);
+  if (p.budget !== p.shown) {
+    const cls = p.budget > p.shown ? 'up' : 'down';
+    bal.classList.remove('up', 'down');
+    void bal.offsetWidth;
+    bal.classList.add(cls);
+    p.shown = p.budget;
+  }
+  f('escrow').textContent = p.escrow ? `$${p.escrow} held for an offer` : '';
+  const out = p.stats.paid + p.stats.fees;
+  f('books').innerHTML =
+    `<span>Moves <b class="${p.stats.spent ? 'debit' : ''}">${debit(p.stats.spent)}</b></span>` +
+    `<span>Earned from offers <b class="${p.stats.received ? 'credit' : ''}">${credit(p.stats.received)}</b></span>` +
+    `<span>Paid for offers <b class="${out ? 'debit' : ''}">${debit(out)}</b></span>` +
+    `<span>Material <b>${material(g.st.board, side)}</b></span>`;
+  f('quote').textContent = p.lastSay ? `“${p.lastSay}”` : '';
+}
+
+function renderEnvelope() {
+  const g = G, p = g.pending;
+  const key = p ? `${g.history.length}:${p.amount}:${p.san}:${g.players[p.by].name}:${g.players[p.to].name}` : g.result ? 'closed' : 'none';
+  if (ui.envelope.dataset.key === key) return;
+  ui.envelope.dataset.key = key;
+  if (!p) {
+    ui.envelope.innerHTML = `<div class="env-empty">${g.result ? 'The table is closed.' : 'No offer on the table. When a player makes one, it shows up here.'}</div>`;
+    return;
+  }
+  const by = g.players[p.by], to = g.players[p.to];
+  const m = g.legal.find(x => x.from === p.from && x.to === p.toSq && (x.promotion || null) === p.promotion);
+  const c = m ? costOf(m) : 0;
+  ui.envelope.innerHTML =
+    `<div class="envelope" role="status"><div class="env-text"><b>${esc(by.name)}</b> is offering <b>${esc(to.name)}</b> money to play <b class="san">${esc(p.san)}</b> next. It’s paid only if they play it.` +
+    `<span class="env-net">That move costs $${c}, so accepting nets ${signed(p.amount - c)}.</span></div>` +
+    `<div class="env-amt" aria-label="${p.amount} dollars"><small>$</small>${p.amount}</div></div>`;
+}
+
+function renderCall() {
+  const g = G;
+  ui.picks.forEach(btn => {
+    const k = btn.dataset.pick;
+    if (k !== 'draw') btn.innerHTML = `<span class="chip sm ${k}" aria-hidden="true"></span><span class="nm">${esc(g.players[k].name)}</span>`;
+    btn.classList.toggle('on', g.pick === k);
+    btn.setAttribute('aria-pressed', String(g.pick === k));
+    btn.disabled = !!g.result;
+  });
+  const n = g.timeline.length;
+  let cells = g.timeline.map(p => `<i class="t-${p || 'none'}"></i>`).join('');
+  if (!g.result) {
+    cells += `<i class="t-${g.pick || 'none'}"></i>`;
+    for (let i = n + 1; i < Math.max(60, n + 1); i++) cells += '<i></i>';
+  }
+  ui.timeline.innerHTML = cells;
+  let note;
+  if (g.result) {
+    const s = score();
+    note = s.any ? `You had the right call for ${s.right} of ${s.n} moves (${s.pct}%).` : 'You didn’t make a call this game.';
+  } else if (!g.pick) {
+    note = 'Pick a winner. You can switch any time; your score is how much of the game you called right.';
+  } else {
+    note = `You’re backing ${esc(pickLabel(g.pick))}${g.pickSince ? ` since move ${Math.floor(g.pickSince / 2) + 1}` : ' from the first move'}.`;
+  }
+  ui.callNote.innerHTML = note;
+}
+
+function renderLedger() {
+  const g = G, L = g.balances, span = Math.max(L.length - 1, 30);
+  const top = Math.max(S.budget, ...L.map(x => Math.max(x.w, x.b))) || 1;
+  const W = 300, H = 72;
+  const y = v => (H - 4 - (v / top) * (H - 10)).toFixed(2);
+  const pts = side => L.map((x, i) => `${((i / span) * W).toFixed(2)},${y(x[side])}`).join(' ');
+  const base = y(S.budget);
+  ui.chart.innerHTML =
+    `<line class="base" x1="0" x2="${W}" y1="${base}" y2="${base}"/><line class="floor" x1="0" x2="${W}" y1="${H - 4}" y2="${H - 4}"/>` +
+    (L.length > 1 ? ['w', 'b'].map(s => `<polyline class="ln-edge" points="${pts(s)}"/><polyline class="ln ${s}" points="${pts(s)}"/>`).join('') : '');
+  ui.legend.innerHTML = ['w', 'b'].map(s => `<span class="who ${s}">${esc(g.players[s].name)}</span>`).join('') +
+    `<span>Dashed line is the $${S.budget} start. Money held for an offer still counts.</span>`;
+  let rows = '';
+  for (let i = 0; i < g.history.length; i += 2) {
+    const a = g.history[i], b = g.history[i + 1];
+    rows += `<span class="n">${a.n}.</span>${mv(a)}${b ? mv(b) : '<span></span>'}`;
+  }
+  ui.moves.innerHTML = rows || '<span class="empty">No moves yet.</span>';
+  ui.moves.scrollTop = ui.moves.scrollHeight;
+}
+
+const mv = h => `<span class="m${h.took ? ' took' : ''}${h.fallback ? ' fb' : ''}"${h.took ? ' title="Played for an offer"' : h.fallback ? ' title="Random pick"' : ''}>${esc(h.san)}<sup>$${h.cost}</sup></span>`;
+
+function renderControls() {
+  const g = G;
+  ui.undo.disabled = !g.undo.length;
+  const side = g.st.turn, p = g.players[side];
+  const s = g.result ? `${esc(headline(g.result).title)}.`
+    : `Move ${g.st.full}: ${esc(p.name)} (${SIDE[side]}) to play.`;
+  if (ui.status.innerHTML !== s) ui.status.innerHTML = s;
+}
+
+/* ---------- dialogs ---------- */
+let lastFocus = null;
+function openModal(sel) {
+  const m = $(sel);
+  if (!m.hidden) return;
+  lastFocus = document.activeElement;
+  m.hidden = false;
+  const f = m.querySelector('button.primary, input, button');
+  if (f) f.focus();
+}
+function closeModal(sel) {
+  const m = $(sel);
+  if (m.hidden) return;
+  m.hidden = true;
+  if (lastFocus && document.body.contains(lastFocus)) lastFocus.focus({ preventScroll: true });
+}
+
+function showEnd() {
+  const g = G, h = headline(g.result), s = score();
+  const row = side => {
+    const p = g.players[side], out = p.stats.paid + p.stats.fees;
+    return `<tr><td><span class="who ${side}">${esc(p.name)}</span></td><td class="${p.stats.spent ? 'debit' : ''}">${debit(p.stats.spent)}</td>` +
+      `<td>${p.stats.offers}, ${p.stats.taken} accepted</td><td class="${p.stats.received ? 'credit' : ''}">${credit(p.stats.received)}</td>` +
+      `<td class="${out ? 'debit' : ''}">${debit(out)}</td><td>${p.stats.corrections}</td><td><b>$${p.budget}</b></td></tr>`;
+  };
+  let verdict;
+  if (!s.any) verdict = '<div class="verdict">You didn’t make a call this game. Next time, pick a winner early: the sooner you’re right, the higher your score.</div>';
+  else {
+    const ok = s.final === s.key;
+    const tag = s.pct >= 80 ? 'Oracle-level.' : s.pct >= 55 ? 'Sharp read.' : s.pct >= 30 ? 'You got there.' : 'Bold, if not accurate.';
+    verdict = `<div class="verdict ${ok ? 'good' : 'bad'}">Your final call, <b>${esc(pickLabel(s.final))}</b>, was ${ok ? 'right' : 'wrong'}. You had the right call for <b>${s.right} of ${s.n}</b> moves (${s.pct}%). ${tag}</div>`;
+  }
+  $('#endBody').innerHTML =
+    `<h2 class="result-title" id="endTitle">${esc(h.title)}</h2><p class="result-sub">${esc(h.sub)} The game lasted ${Math.ceil(g.history.length / 2)} moves.</p>${verdict}` +
+    `<div class="books-wrap"><table class="books"><thead><tr><th>Player</th><th>Spent on moves</th><th>Offers made</th><th>Earned from offers</th><th>Paid for offers</th><th>Corrections</th><th>Final</th></tr></thead>` +
+    `<tbody>${row('w')}${row('b')}</tbody></table></div><p class="books-note">“Accepted” counts offers the other player took. Corrections counts replies that had to be sent back.</p>`;
+  openModal('#mEnd');
+}
+
+function fillSettings(src) {
+  $('#sWName').value = src.players.w.name; $('#sWPersona').value = src.players.w.persona;
+  $('#sBName').value = src.players.b.name; $('#sBPersona').value = src.players.b.persona;
+  $('#sBudget').value = src.budget; $('#sMax').value = src.maxOffer; $('#sFee').value = src.fee;
+  document.querySelectorAll('[data-cost]').forEach(i => { i.value = src.cost[i.dataset.cost]; });
+  $('#sHear').checked = src.hear; $('#sHints').checked = src.hints; $('#sShort').checked = src.short;
+}
+
+function saveSettings() {
+  const int = (v, lo, hi, d) => { const n = Math.round(Number(v)); return v !== '' && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  const ns = clone(S);
+  for (const [side, id] of [['w', 'W'], ['b', 'B']]) {
+    ns.players[side].name = ($(`#s${id}Name`).value.trim() || SIDE[side]).slice(0, 24);
+    ns.players[side].persona = $(`#s${id}Persona`).value.trim().slice(0, 600) || DEFAULTS.players[side].persona;
+  }
+  ns.budget = int($('#sBudget').value, 1, 10000, DEFAULTS.budget);
+  ns.maxOffer = int($('#sMax').value, 1, 10000, DEFAULTS.maxOffer);
+  ns.fee = int($('#sFee').value, 0, 1000, DEFAULTS.fee);
+  document.querySelectorAll('[data-cost]').forEach(i => { ns.cost[i.dataset.cost] = int(i.value, 0, 1000, DEFAULTS.cost[i.dataset.cost]); });
+  ns.hear = $('#sHear').checked;
+  ns.hints = $('#sHints').checked;
+  ns.short = $('#sShort').checked;
+  S = ns;
+  closeModal('#mSettings');
+  newGame();
+}
+
+/* ---------- wiring ---------- */
+let watchReturn = false;
+ui.btnCopy.addEventListener('click', async () => {
+  const ok = await copyText(ui.promptBox.value, ui.promptBox);
+  G.copied = true;
+  ui.copyNote.hidden = ok;
+  if (ok) flashButton(ui.btnCopy, 'Copied', 'Copy prompt');
+  else ui.copyNote.textContent = 'Copying was blocked here. The prompt is selected, so press Ctrl+C (⌘C on a Mac).';
+  watchReturn = true;
+  renderRelay();
+});
+$('#btnCopyFull').addEventListener('click', async () => {
+  const side = G.st.turn;
+  const ok = await copyText(buildPrompt(G, side, true).text);
+  G.copied = true;
+  flashButton($('#btnCopyFull'), ok ? 'Copied the full prompt' : 'Copying was blocked', 'Copy the full prompt');
+  watchReturn = true;
+  renderRelay();
+});
+ui.promptBox.addEventListener('focus', () => ui.promptBox.select());
+ui.fixText.addEventListener('focus', () => ui.fixText.select());
+window.addEventListener('focus', () => {
+  if (watchReturn && G && !G.result && !ui.replyBox.value.trim()) ui.replyBox.focus({ preventScroll: true });
+  watchReturn = false;
+});
+ui.replyBox.addEventListener('input', () => { G.note = ''; renderRelay(); });
+ui.replyBox.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    if (G.check.state === 'ok') applyReply(G.check);
+  }
+});
+ui.btnApply.addEventListener('click', () => { if (G.check.state === 'ok') applyReply(G.check); });
+ui.btnAnyway.addEventListener('click', () => { if (G.check.state === 'warn') applyReply(G.check); });
+ui.btnFix.addEventListener('click', async () => {
+  const g = G, r = g.check;
+  if (r.state !== 'bad' || !r.model) return;
+  const ok = await copyText(ui.fixText.value, ui.fixText);
+  if (!ok) { flashButton(ui.btnFix, 'Press Ctrl+C to copy', 'Copy correction'); return; }
+  const side = g.st.turn;
+  g.players[side].stats.corrections++;
+  post('warn', `${who(side)}’s reply didn’t work: ${esc(r.short || 'it couldn’t be used')}. You sent a correction.`);
+  g.note = `Correction copied. Paste it into ${esc(g.players[side].name)}’s chat, then paste the new reply here.`;
+  ui.replyBox.value = '';
+  watchReturn = true;
+  renderRelay();
+});
+ui.btnArbiter.addEventListener('click', () => {
+  const aff = affordability(G);
+  if (!aff.affordable.length || G.result) return;
+  applyReply({ move: aff.affordable[Math.floor(Math.random() * aff.affordable.length)] }, true);
+});
+const rename = (side, value) => {
+  const name = value.trim().slice(0, 24) || SIDE[side];
+  S.players[side].name = name;
+  G.players[side].name = name;
+  welcome();
+  ui.envelope.dataset.key = '';
+  render();
+};
+ui.nameW.addEventListener('input', () => rename('w', ui.nameW.value));
+ui.nameB.addEventListener('input', () => rename('b', ui.nameB.value));
+
+ui.undo.addEventListener('click', undo);
+$('#btnUndoLast').addEventListener('click', undo);
+let armed = 0;
+$('#btnNew').addEventListener('click', e => {
+  const btn = e.currentTarget, live = G.history.length > 0 && !G.result;
+  if (live && Date.now() - armed > 3000) {
+    armed = Date.now();
+    btn.textContent = 'Click again to restart';
+    setTimeout(() => { if (Date.now() - armed >= 2900) btn.textContent = 'New game'; }, 3000);
+    return;
+  }
+  armed = 0;
+  btn.textContent = 'New game';
+  newGame();
+});
+$('#btnSettings').addEventListener('click', () => { fillSettings(S); openModal('#mSettings'); });
+ui.picks.forEach(b => b.addEventListener('click', () => setPick(b.dataset.pick)));
+$('#btnSend').addEventListener('click', sendComment);
+ui.comment.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendComment(); } });
+const copyPgn = async btn => flashButton(btn, (await copyText(pgn(G))) ? 'Copied PGN' : 'Copying was blocked', 'Copy PGN');
+$('#btnPgn').addEventListener('click', e => copyPgn(e.currentTarget));
+$('#oPgn').addEventListener('click', e => copyPgn(e.currentTarget));
+$('#ePgn').addEventListener('click', e => copyPgn(e.currentTarget));
+$('#oNew').addEventListener('click', newGame);
+$('#oResult').addEventListener('click', showEnd);
+$('#sCancel').addEventListener('click', () => closeModal('#mSettings'));
+$('#sDefaults').addEventListener('click', () => fillSettings(DEFAULTS));
+$('#sSave').addEventListener('click', saveSettings);
+$('#eClose').addEventListener('click', () => closeModal('#mEnd'));
+$('#eNew').addEventListener('click', () => { closeModal('#mEnd'); newGame(); });
+document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) closeModal(`#${m.id}`); }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal('#mSettings'); closeModal('#mEnd'); } });
+
+buildSeat('w');
+buildSeat('b');
+newGame();
+
+// read-only handle for the browser console
+window.dealChess = { get game() { return G; }, get settings() { return S; }, pgn: () => pgn(G) };
+})();
+</script>
+</body>
+</html>
