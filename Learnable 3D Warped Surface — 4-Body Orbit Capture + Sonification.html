@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<!-- saved from url=(0059)file:///C:/Users/sohne/Downloads/ai_studio_code%20(12).html -->
+<html lang="en"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Learnable 3D Warped Surface — 4-Body Orbit Capture + Sonification</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --panel: #121826;
+    --border: #232d42;
+    --text: #e2e8f0;
+    --muted: #8b9bb4;
+    --accent: #38bdf8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 1fr 360px;
+  }
+  #viewport-wrap {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    background: radial-gradient(circle at 50% 45%, #131c2e 0%, #090d14 100%);
+    cursor: grab;
+  }
+  #viewport-wrap:active { cursor: grabbing; }
+  canvas#scene { width: 100%; height: 100%; display: block; }
+
+  .overlay-badge {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    background: rgba(18, 24, 38, 0.82);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    pointer-events: none;
+  }
+  .overlay-badge h1 {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    color: #f8fafc;
+  }
+  .overlay-badge p {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 3px;
+  }
+
+  #sound-pill {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(18, 24, 38, 0.88);
+    backdrop-filter: blur(8px);
+    border: 1px solid #38bdf8;
+    color: #e0f2fe;
+    border-radius: 999px;
+    padding: 8px 15px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.22);
+    transition: all 0.2s ease;
+  }
+  #sound-pill:hover {
+    background: rgba(2, 132, 199, 0.35);
+    transform: translateY(-1px);
+  }
+  #sound-pill.on {
+    border-color: var(--green);
+    color: #ecfdf5;
+    box-shadow: 0 0 20px rgba(52, 211, 153, 0.28);
+  }
+  .pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  #sound-pill.on .pulse-dot {
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: pulse 1.4s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(1.3); }
+  }
+
+  .hint {
+    position: absolute;
+    bottom: 14px;
+    left: 16px;
+    font-size: 11px;
+    color: var(--muted);
+    background: rgba(18, 24, 38, 0.7);
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    pointer-events: none;
+  }
+
+  #sidebar {
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    overflow-y: auto;
+  }
+  .section {
+    background: rgba(11, 15, 23, 0.55);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px;
+  }
+  .section-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--muted);
+    margin-bottom: 8px;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .btn-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  button {
+    background: #1e293b;
+    color: var(--text);
+    border: 1px solid #334155;
+    border-radius: 7px;
+    padding: 7px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  button:hover { background: #293548; border-color: #475569; }
+  button.primary {
+    background: #0284c7;
+    border-color: #38bdf8;
+    color: #fff;
+  }
+  button.primary:hover { background: #0369a1; }
+  button.active-train {
+    background: #059669;
+    border-color: #34d399;
+    color: #fff;
+  }
+  button.full { grid-column: span 2; }
+
+  .metrics-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .metric-box {
+    background: #0d1320;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 8px;
+    text-align: center;
+  }
+  .metric-val {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .metric-lbl { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  canvas#chart {
+    width: 100%;
+    height: 70px;
+    background: #0a0f1a;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: block;
+  }
+
+  .slider-row { margin-bottom: 8px; }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    margin-bottom: 3px;
+  }
+  .slider-head span:last-child {
+    font-family: ui-monospace, monospace;
+    color: var(--accent);
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .body-card {
+    display: grid;
+    grid-template-columns: 12px 1fr auto;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    background: #0d1320;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-bottom: 5px;
+    font-size: 11px;
+  }
+  .body-card:last-child { margin-bottom: 0; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .body-stats {
+    font-family: ui-monospace, monospace;
+    color: var(--muted);
+    font-size: 10.5px;
+  }
+  .badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+    text-transform: uppercase;
+  }
+  .b-orbit { background: rgba(52, 211, 153, 0.16); color: var(--green); }
+  .b-bound { background: rgba(251, 191, 36, 0.16); color: var(--amber); }
+  .b-esc   { background: rgba(248, 113, 113, 0.16); color: var(--red); }
+
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--text);
+    margin-top: 7px;
+    cursor: pointer;
+  }
+
+  .audio-bar-wrap {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  #audio-event {
+    font-size: 10px;
+    font-family: ui-monospace, monospace;
+    color: var(--green);
+  }
+</style>
+</head>
+<body>
+
+<div id="viewport-wrap">
+  <canvas id="scene" width="1470" height="988"></canvas>
+  <div class="overlay-badge">
+    <h1>Learnable 3D Warped Surface — 4-Body Orbit Capture</h1>
+    <p>Exact constrained 3D surface mechanics + mutual N-body gravity + cosmic sonification.</p>
+  </div>
+  <button id="sound-pill" class=""><span class="pulse-dot"></span><span id="sound-pill-txt">Enable Cosmic Sound</span></button>
+  <div class="hint">Drag to rotate 3D view • Scroll to zoom • Ring = capture boundary (R = 5.0)</div>
+</div>
+
+<div id="sidebar">
+  <div class="section">
+    <div class="section-title">Learning &amp; Simulation</div>
+    <div class="btn-grid">
+      <button id="btn-train" class="active-train">Pause Learning</button>
+      <button id="btn-reset">Flatten Surface</button>
+      <button id="btn-spawn" class="primary full">Spawn New 4 Arbitrary Bodies</button>
+    </div>
+    <label class="check-row">
+      <input type="checkbox" id="chk-autorespawn" checked="">
+      Auto-spawn fresh random 4 bodies every 10s
+    </label>
+  </div>
+
+  <div class="section">
+    <div class="section-title">
+      <span>Cosmic Sonification</span>
+      <span id="audio-event">Muted</span>
+    </div>
+    <div class="audio-bar-wrap">
+      <div class="slider-row" style="margin-bottom:0;">
+        <div class="slider-head"><span>Master Volume</span><span id="lbl-vol">55%</span></div>
+        <input type="range" id="sld-vol" min="0" max="1" step="0.02" value="0.55">
+      </div>
+      <button id="btn-sound" style="min-width:86px;" class="">Sound OFF</button>
+    </div>
+    <label class="check-row" style="margin-top:4px;">
+      <input type="checkbox" id="chk-chimes" checked="">
+      Orbit revolution chimes &amp; slingshot pulses
+    </label>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Optimization Telemetry</div>
+    <div class="metrics-row">
+      <div class="metric-box">
+        <div class="metric-val" id="val-epoch">18773</div>
+        <div class="metric-lbl">Epoch</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-val" id="val-captured">0.50 / 4</div>
+        <div class="metric-lbl">Avg Captured</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-val" id="val-loss">-1.17</div>
+        <div class="metric-lbl">Loss</div>
+      </div>
+    </div>
+    <canvas id="chart" width="363" height="85"></canvas>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Physics Parameters</div>
+    <div class="slider-row">
+      <div class="slider-head"><span>Surface Gravity (g)</span><span id="lbl-g">2.2</span></div>
+      <input type="range" id="sld-g" min="0.5" max="4.5" step="0.1" value="2.2">
+    </div>
+    <div class="slider-row">
+      <div class="slider-head"><span>Mutual 4-Body Gravity (G)</span><span id="lbl-G">0.40</span></div>
+      <input type="range" id="sld-G" min="0.0" max="1.2" step="0.05" value="0.40">
+    </div>
+    <div class="slider-row">
+      <div class="slider-head"><span>Initial Velocity Spread</span><span id="lbl-v">1.60</span></div>
+      <input type="range" id="sld-v" min="0.4" max="2.6" step="0.1" value="1.60">
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Live 4 Bodies (Arbitrary Mass &amp; Velocity)</div>
+    <div id="bodies-list">
+        <div class="body-card">
+          <div class="dot" style="background:#f87171"></div>
+          <div>
+            <div style="font-weight:600;">Body 1 (m = 2.99)</div>
+            <div class="body-stats">r=3.18 • v=2.63 • 0.2 rev</div>
+          </div>
+          <div class="badge b-bound">Capturing</div>
+        </div>
+        <div class="body-card">
+          <div class="dot" style="background:#fbbf24"></div>
+          <div>
+            <div style="font-weight:600;">Body 2 (m = 2.62)</div>
+            <div class="body-stats">r=1.87 • v=2.12 • 0.1 rev</div>
+          </div>
+          <div class="badge b-bound">Capturing</div>
+        </div>
+        <div class="body-card">
+          <div class="dot" style="background:#38bdf8"></div>
+          <div>
+            <div style="font-weight:600;">Body 3 (m = 0.64)</div>
+            <div class="body-stats">r=2.88 • v=0.60 • 0.1 rev</div>
+          </div>
+          <div class="badge b-bound">Capturing</div>
+        </div>
+        <div class="body-card">
+          <div class="dot" style="background:#e879f9"></div>
+          <div>
+            <div style="font-weight:600;">Body 4 (m = 2.33)</div>
+            <div class="body-stats">r=3.84 • v=0.61 • 0.5 rev</div>
+          </div>
+          <div class="badge b-bound">Capturing</div>
+        </div></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // =========================================================
+  // 0. Web Audio API Cosmic Sonification Engine
+  // =========================================================
+  const LYDIAN_NOTES = [
+    73.42,  // D2
+    110.00, // A2
+    146.83, // D3
+    164.81, // E3
+    185.00, // F#3
+    220.00, // A3
+    246.94, // B3
+    293.66, // D4
+    329.63, // E4
+    369.99, // F#4
+    440.00, // A4
+    493.88, // B4
+    587.33, // D5
+    659.25, // E5
+    739.99, // F#5
+    880.00  // A5
+  ];
+
+  const AudioEngine = {
+    ctx: null,
+    enabled: false,
+    chimesEnabled: true,
+    volume: 0.55,
+    masterGain: null,
+    dryMix: null,
+    wetSend: null,
+    voices: [],
+    pad: null,
+    slingshotCooldown: [0, 0, 0, 0, 0, 0],
+    lastEventText: "Ready",
+    eventTimer: 0,
+
+    init() {
+      if (this.ctx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC();
+
+      // Master chain: dry/wet -> compressor -> masterGain -> destination
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -16;
+      comp.knee.value = 18;
+      comp.ratio.value = 6;
+      comp.attack.value = 0.005;
+      comp.release.value = 0.2;
+
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = 0;
+
+      comp.connect(this.masterGain);
+      this.masterGain.connect(this.ctx.destination);
+
+      this.dryMix = this.ctx.createGain();
+      this.dryMix.gain.value = 0.78;
+      this.dryMix.connect(comp);
+
+      // Stereo Space Delay (shimmer reverb feel)
+      this.wetSend = this.ctx.createGain();
+      this.wetSend.gain.value = 0.45;
+
+      const delayL = this.ctx.createDelay(1.0);
+      const delayR = this.ctx.createDelay(1.0);
+      delayL.delayTime.value = 0.29;
+      delayR.delayTime.value = 0.43;
+
+      const fbL = this.ctx.createGain();
+      const fbR = this.ctx.createGain();
+      fbL.gain.value = 0.46;
+      fbR.gain.value = 0.42;
+
+      const lpL = this.ctx.createBiquadFilter();
+      const lpR = this.ctx.createBiquadFilter();
+      lpL.type = "lowpass"; lpL.frequency.value = 2200;
+      lpR.type = "lowpass"; lpR.frequency.value = 1900;
+
+      const merger = this.ctx.createChannelMerger(2);
+
+      this.wetSend.connect(delayL);
+      this.wetSend.connect(delayR);
+
+      delayL.connect(lpL);
+      lpL.connect(fbR);
+      fbR.connect(delayR);
+      lpL.connect(merger, 0, 0);
+
+      delayR.connect(lpR);
+      lpR.connect(fbL);
+      fbL.connect(delayL);
+      lpR.connect(merger, 0, 1);
+
+      merger.connect(comp);
+
+      // Create 4 continuous orbital voices (one per body)
+      for (let i = 0; i < 4; i++) {
+        const osc1 = this.ctx.createOscillator();
+        const osc2 = this.ctx.createOscillator();
+        osc1.type = "sine";
+        osc2.type = "triangle";
+
+        const subGain = this.ctx.createGain();
+        subGain.gain.value = 0.22;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = 400;
+        filter.Q.value = 2.2;
+
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0.0;
+
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.value = 0;
+
+        osc1.connect(filter);
+        osc2.connect(subGain);
+        subGain.connect(filter);
+        filter.connect(gain);
+        gain.connect(panner);
+        panner.connect(this.dryMix);
+        panner.connect(this.wetSend);
+
+        osc1.start();
+        osc2.start();
+        this.voices.push({ osc1, osc2, filter, gain, panner });
+      }
+
+      // Create subtle Surface Warp Pad (2 detuned warm low oscillators)
+      const pOsc1 = this.ctx.createOscillator();
+      const pOsc2 = this.ctx.createOscillator();
+      pOsc1.type = "sawtooth";
+      pOsc2.type = "sawtooth";
+      pOsc1.frequency.value = 73.42;  // D2
+      pOsc2.frequency.value = 110.15; // A2 slightly detuned
+
+      const pFilter = this.ctx.createBiquadFilter();
+      pFilter.type = "lowpass";
+      pFilter.frequency.value = 140;
+      pFilter.Q.value = 1.4;
+
+      const pGain = this.ctx.createGain();
+      pGain.gain.value = 0.045;
+
+      pOsc1.connect(pFilter);
+      pOsc2.connect(pFilter);
+      pFilter.connect(pGain);
+      pGain.connect(this.dryMix);
+      pGain.connect(this.wetSend);
+
+      pOsc1.start();
+      pOsc2.start();
+      this.pad = { pFilter, pGain };
+    },
+
+    toggle() {
+      if (!this.ctx) this.init();
+      if (this.ctx.state === "suspended") this.ctx.resume();
+
+      this.enabled = !this.enabled;
+      const now = this.ctx.currentTime;
+      const target = this.enabled ? this.volume * 0.75 : 0.0;
+      this.masterGain.gain.setTargetAtTime(target, now, 0.08);
+      this.setEvent(this.enabled ? "Listening..." : "Muted");
+      return this.enabled;
+    },
+
+    setVolume(v) {
+      this.volume = v;
+      if (this.ctx && this.enabled) {
+        this.masterGain.gain.setTargetAtTime(v * 0.75, this.ctx.currentTime, 0.04);
+      }
+    },
+
+    setEvent(txt) {
+      this.lastEventText = txt;
+      this.eventTimer = 45;
+    },
+
+    massToBaseFreq(m) {
+      // Map mass [0.3..3.0] inversely to musical Lydian frequencies
+      const norm = Math.max(0, Math.min(1, (3.0 - m) / 2.7));
+      const idx = Math.min(11, Math.floor(norm * 10));
+      return LYDIAN_NOTES[idx];
+    },
+
+    updateContinuous(bodies, weights, avgCap, evalHeightFn) {
+      if (!this.ctx || !this.enabled) return;
+      const now = this.ctx.currentTime;
+
+      for (let i = 0; i < 4; i++) {
+        const b = bodies[i];
+        const r = Math.hypot(b.x, b.y);
+        const speed = Math.hypot(b.vx, b.vy);
+        const z = evalHeightFn(b.x, b.y, weights);
+
+        const baseFreq = this.massToBaseFreq(b.m);
+        // Subtle pitch bend from vertical position & speed
+        const pitchMod = 1.0 + Math.max(-0.12, Math.min(0.18, (speed * 0.03) - (z * 0.025)));
+        const freq = Math.max(55, Math.min(1200, baseFreq * pitchMod));
+
+        const v = this.voices[i];
+        v.osc1.frequency.setTargetAtTime(freq, now, 0.06);
+        v.osc2.frequency.setTargetAtTime(freq * 1.5, now, 0.06); // perfect 5th overtone
+
+        // Brightness opens with kinetic energy
+        const cutoff = Math.max(180, Math.min(2800, 220 + speed * 480));
+        v.filter.frequency.setTargetAtTime(cutoff, now, 0.06);
+
+        // Fade out gently if body escapes far beyond R_MAX
+        const inZone = 1.0 / (1.0 + Math.exp(2.2 * (r - 5.3)));
+        const amp = inZone * Math.min(0.11, 0.025 + speed * 0.028);
+        v.gain.gain.setTargetAtTime(amp, now, 0.07);
+
+        const pan = Math.max(-0.85, Math.min(0.85, b.x / 5.0));
+        v.panner.pan.setTargetAtTime(pan, now, 0.06);
+      }
+
+      // Update Surface Warp Pad
+      let warpEnergy = 0;
+      for (let k = 0; k < weights.length; k++) warpEnergy += weights[k] * weights[k];
+      const padCutoff = Math.min(700, 110 + Math.sqrt(warpEnergy) * 55 + avgCap * 45);
+      const padVol = Math.min(0.08, 0.025 + avgCap * 0.012);
+      this.pad.pFilter.frequency.setTargetAtTime(padCutoff, now, 0.15);
+      this.pad.pGain.gain.setTargetAtTime(padVol, now, 0.15);
+    },
+
+    playOrbitChime(bodyIdx, mass, xPos) {
+      if (!this.ctx || !this.enabled || !this.chimesEnabled) return;
+      const now = this.ctx.currentTime;
+
+      const norm = Math.max(0, Math.min(1, (3.0 - mass) / 2.7));
+      const idx = Math.min(LYDIAN_NOTES.length - 1, 5 + Math.floor(norm * 10));
+      const freq = LYDIAN_NOTES[idx];
+
+      const osc = this.ctx.createOscillator();
+      const over = this.ctx.createOscillator();
+      osc.type = "sine";
+      over.type = "sine";
+      osc.frequency.setValueAtTime(freq, now);
+      over.frequency.setValueAtTime(freq * 2.0, now);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.14, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
+
+      const overG = this.ctx.createGain();
+      overG.gain.value = 0.28;
+
+      const pan = this.ctx.createStereoPanner();
+      pan.pan.value = Math.max(-0.85, Math.min(0.85, xPos / 5.0));
+
+      osc.connect(g);
+      over.connect(overG);
+      overG.connect(g);
+      g.connect(pan);
+      pan.connect(this.dryMix);
+      pan.connect(this.wetSend);
+
+      osc.start(now);
+      over.start(now);
+      osc.stop(now + 1.3);
+      over.stop(now + 1.3);
+
+      this.setEvent(`Body ${bodyIdx + 1} Orbit Chime`);
+    },
+
+    playSlingshot(relSpeed, xAvg) {
+      if (!this.ctx || !this.enabled || !this.chimesEnabled) return;
+      const now = this.ctx.currentTime;
+
+      const osc = this.ctx.createOscillator();
+      osc.type = "sine";
+      const startF = Math.min(600, 140 + relSpeed * 75);
+      osc.frequency.setValueAtTime(startF, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(55, startF * 0.45), now + 0.24);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(Math.min(0.12, 0.04 + relSpeed * 0.02), now + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+
+      const pan = this.ctx.createStereoPanner();
+      pan.pan.value = Math.max(-0.85, Math.min(0.85, xAvg / 5.0));
+
+      osc.connect(g);
+      g.connect(pan);
+      pan.connect(this.dryMix);
+      pan.connect(this.wetSend);
+
+      osc.start(now);
+      osc.stop(now + 0.3);
+      this.setEvent("Gravity Slingshot");
+    },
+
+    playSpawnSweep() {
+      if (!this.ctx || !this.enabled) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(146.83, now);
+      osc.frequency.exponentialRampToValueAtTime(293.66, now + 0.25);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.07, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+
+      osc.connect(g);
+      g.connect(this.wetSend);
+      osc.start(now);
+      osc.stop(now + 0.38);
+      this.setEvent("Spawned 4 Bodies");
+    }
+  };
+
+  // =========================================================
+  // 1. Parameterized Smooth 3D Surface: z = sum_k w_k * phi_k(x, y)
+  // =========================================================
+  const GRID_COORDS = [-3.2, -1.6, 0.0, 1.6, 3.2];
+  const RBF_SIGMA2 = 1.45 * 1.45;
+  const RADIAL_COUNT = 4;
+  const RBF_CENTERS = [];
+  for (let i = 0; i < GRID_COORDS.length; i++) {
+    for (let j = 0; j < GRID_COORDS.length; j++) {
+      RBF_CENTERS.push([GRID_COORDS[i], GRID_COORDS[j]]);
+    }
+  }
+  const NUM_PARAMS = RADIAL_COUNT + RBF_CENTERS.length; // 29
+
+  let weights = new Float64Array(NUM_PARAMS);
+  let adamM = new Float64Array(NUM_PARAMS);
+  let adamV = new Float64Array(NUM_PARAMS);
+  let epoch = 0;
+
+  let gSurface = 2.2;
+  let G_mutual = 0.40;
+  let vSpread = 1.60;
+  const EPS_SOFT = 0.35;
+  const R_MIN = 0.45;
+  const R_MAX = 5.0;
+
+  function evalSurfaceFull(x, y, w) {
+    let z = 0, hx = 0, hy = 0, hxx = 0, hyy = 0, hxy = 0;
+    const r2 = x * x + y * y;
+
+    {
+      const wt = w[0];
+      z   += wt * (r2 / 25.0);
+      hx  += wt * (2.0 * x / 25.0);
+      hy  += wt * (2.0 * y / 25.0);
+      hxx += wt * (2.0 / 25.0);
+      hyy += wt * (2.0 / 25.0);
+    }
+    {
+      const wt = w[1];
+      z   += wt * ((r2 * r2) / 625.0);
+      hx  += wt * (4.0 * x * r2 / 625.0);
+      hy  += wt * (4.0 * y * r2 / 625.0);
+      hxx += wt * (4.0 * (r2 + 2.0 * x * x) / 625.0);
+      hyy += wt * (4.0 * (r2 + 2.0 * y * y) / 625.0);
+      hxy += wt * (8.0 * x * y / 625.0);
+    }
+    {
+      const wt = w[2];
+      const s = 0.81;
+      const g = Math.exp(-r2 / (2.0 * s));
+      const invS = 1.0 / s, invS2 = invS * invS;
+      z   += wt * g;
+      hx  += wt * (-x * invS * g);
+      hy  += wt * (-y * invS * g);
+      hxx += wt * ((x * x * invS2 - invS) * g);
+      hyy += wt * ((y * y * invS2 - invS) * g);
+      hxy += wt * (x * y * invS2 * g);
+    }
+    {
+      const wt = w[3];
+      const s = 4.84;
+      const g = Math.exp(-r2 / (2.0 * s));
+      const invS = 1.0 / s, invS2 = invS * invS;
+      z   += wt * g;
+      hx  += wt * (-x * invS * g);
+      hy  += wt * (-y * invS * g);
+      hxx += wt * ((x * x * invS2 - invS) * g);
+      hyy += wt * ((y * y * invS2 - invS) * g);
+      hxy += wt * (x * y * invS2 * g);
+    }
+    const invS = 1.0 / RBF_SIGMA2;
+    const invS2 = invS * invS;
+    for (let k = 0; k < RBF_CENTERS.length; k++) {
+      const wt = w[RADIAL_COUNT + k];
+      if (Math.abs(wt) < 1e-7) continue;
+      const dx = x - RBF_CENTERS[k][0];
+      const dy = y - RBF_CENTERS[k][1];
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 22.0) continue;
+      const g = Math.exp(-0.5 * d2 * invS);
+      z   += wt * g;
+      hx  += wt * (-dx * invS * g);
+      hy  += wt * (-dy * invS * g);
+      hxx += wt * ((dx * dx * invS2 - invS) * g);
+      hyy += wt * ((dy * dy * invS2 - invS) * g);
+      hxy += wt * (dx * dy * invS2 * g);
+    }
+    return { z, hx, hy, hxx, hyy, hxy };
+  }
+
+  function evalSurfaceHeight(x, y, w) {
+    let z = 0;
+    const r2 = x * x + y * y;
+    z += w[0] * (r2 / 25.0);
+    z += w[1] * ((r2 * r2) / 625.0);
+    z += w[2] * Math.exp(-r2 / 1.62);
+    z += w[3] * Math.exp(-r2 / 9.68);
+    const invS = 1.0 / RBF_SIGMA2;
+    for (let k = 0; k < RBF_CENTERS.length; k++) {
+      const wt = w[RADIAL_COUNT + k];
+      if (Math.abs(wt) < 1e-7) continue;
+      const dx = x - RBF_CENTERS[k][0];
+      const dy = y - RBF_CENTERS[k][1];
+      const d2 = dx * dx + dy * dy;
+      if (d2 < 22.0) z += wt * Math.exp(-0.5 * d2 * invS);
+    }
+    return z;
+  }
+
+  // =========================================================
+  // 2. Exact Constrained 3D Surface + 4-Body Dynamics (RK2)
+  // =========================================================
+  function computeAccelerations(state, w) {
+    const surf = new Array(4);
+    for (let i = 0; i < 4; i++) {
+      surf[i] = evalSurfaceFull(state[i].x, state[i].y, w);
+    }
+
+    const ax = new Float64Array(4);
+    const ay = new Float64Array(4);
+
+    for (let i = 0; i < 4; i++) {
+      const b = state[i];
+      const s = surf[i];
+
+      let fx = 0, fy = 0, fz = 0;
+      if (G_mutual > 0) {
+        for (let j = 0; j < 4; j++) {
+          if (i === j) continue;
+          const bj = state[j];
+          const sj = surf[j];
+          const dx = bj.x - b.x;
+          const dy = bj.y - b.y;
+          const dz = sj.z - s.z;
+          const d2 = dx * dx + dy * dy + dz * dz + EPS_SOFT * EPS_SOFT;
+          const invD3 = G_mutual * bj.m / (d2 * Math.sqrt(d2));
+          fx += dx * invD3;
+          fy += dy * invD3;
+          fz += dz * invD3;
+        }
+      }
+
+      const curv = b.vx * b.vx * s.hxx + 2.0 * b.vx * b.vy * s.hxy + b.vy * b.vy * s.hyy;
+      const denom = 1.0 + s.hx * s.hx + s.hy * s.hy;
+      const lambda = (gSurface - fz + s.hx * fx + s.hy * fy + curv) / denom;
+
+      ax[i] = fx - lambda * s.hx;
+      ay[i] = fy - lambda * s.hy;
+    }
+    return { ax, ay };
+  }
+
+  function stepRK2(bodies, w, dt) {
+    const k1 = computeAccelerations(bodies, w);
+    const mid = new Array(4);
+    for (let i = 0; i < 4; i++) {
+      const b = bodies[i];
+      mid[i] = {
+        x:  b.x  + 0.5 * dt * b.vx,
+        y:  b.y  + 0.5 * dt * b.vy,
+        vx: b.vx + 0.5 * dt * k1.ax[i],
+        vy: b.vy + 0.5 * dt * k1.ay[i],
+        m:  b.m
+      };
+    }
+    const k2 = computeAccelerations(mid, w);
+    for (let i = 0; i < 4; i++) {
+      const b = bodies[i];
+      b.x  += dt * mid[i].vx;
+      b.y  += dt * mid[i].vy;
+      b.vx += dt * k2.ax[i];
+      b.vy += dt * k2.ay[i];
+
+      const v2 = b.vx * b.vx + b.vy * b.vy;
+      if (v2 > 144.0) {
+        const s = 12.0 / Math.sqrt(v2);
+        b.vx *= s;
+        b.vy *= s;
+      }
+    }
+  }
+
+  // =========================================================
+  // 3. Random 4-Body Initializer & Orbit Capture Evaluator
+  // =========================================================
+  function sample4BodySystem(rng = Math.random) {
+    const sys = [];
+    for (let i = 0; i < 4; i++) {
+      const m = 0.3 + rng() * 2.7;
+      const r = 1.2 + rng() * 2.5;
+      const th = rng() * Math.PI * 2.0;
+      const vx = (rng() * 2.0 - 1.0) * vSpread;
+      const vy = (rng() * 2.0 - 1.0) * vSpread;
+      sys.push({
+        x: r * Math.cos(th),
+        y: r * Math.sin(th),
+        vx, vy, m
+      });
+    }
+    return sys;
+  }
+
+  function cloneSystem(sys) {
+    return sys.map(b => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, m: b.m }));
+  }
+
+  function evaluateBatchLoss(batch, w, steps = 68, dt = 0.075) {
+    let totalLoss = 0;
+    let totalCaptured = 0;
+    const halfStep = Math.floor(steps / 2);
+
+    for (let bIdx = 0; bIdx < batch.length; bIdx++) {
+      const sys = cloneSystem(batch[bIdx]);
+      const lateBound = [true, true, true, true];
+      const sweptAngle = [0, 0, 0, 0];
+
+      for (let t = 0; t < steps; t++) {
+        stepRK2(sys, w, dt);
+        for (let i = 0; i < 4; i++) {
+          const b = sys[i];
+          const r = Math.sqrt(b.x * b.x + b.y * b.y + 1e-6);
+          const angMom = b.x * b.vy - b.y * b.vx;
+          const vTan = Math.abs(angMom) / (r + 0.1);
+
+          const esc = Math.max(0, r - R_MAX);
+          const col = Math.max(0, R_MIN - r);
+          const sigOut = 1.0 / (1.0 + Math.exp(-3.0 * (R_MAX - r)));
+          const sigIn  = 1.0 / (1.0 + Math.exp(-5.0 * (r - R_MIN)));
+          const inZone = sigOut * sigIn;
+
+          const stepLoss =
+            2.6 * esc * esc +
+            2.2 * col * col -
+            1.6 * inZone * Math.tanh(vTan / 0.75);
+          totalLoss += stepLoss / (steps * 4 * batch.length);
+
+          if (t >= halfStep) {
+            if (r <= R_MIN || r >= R_MAX) lateBound[i] = false;
+          }
+          sweptAngle[i] += (angMom / (r * r + 0.05)) * dt;
+        }
+      }
+
+      for (let i = 0; i < 4; i++) {
+        if (lateBound[i] && Math.abs(sweptAngle[i]) >= Math.PI * 1.5) {
+          totalCaptured += 1;
+        }
+      }
+    }
+
+    let reg = 0;
+    for (let k = 0; k < NUM_PARAMS; k++) reg += weights[k] * weights[k];
+    totalLoss += 0.012 * (reg / NUM_PARAMS);
+
+    return {
+      loss: totalLoss,
+      avgCaptured: totalCaptured / batch.length
+    };
+  }
+
+  function randn() {
+    let u = 0, v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  }
+
+  // =========================================================
+  // 4. Online Antithetic ES + Adam Learning Step
+  // =========================================================
+  const lossHistory = [];
+  const capHistory = [];
+  let lastEvalLoss = 0;
+  let lastEvalCap = 0;
+
+  function trainOneEpoch() {
+    const batchSize = 5;
+    const batch = [];
+    for (let i = 0; i < batchSize; i++) batch.push(sample4BodySystem());
+
+    const numPairs = 14;
+    const sigmaES = 0.14;
+    const lr = 0.07;
+
+    const epsilons = new Array(numPairs);
+    const losses = new Float64Array(numPairs * 2);
+    const wPlus = new Float64Array(NUM_PARAMS);
+    const wMinus = new Float64Array(NUM_PARAMS);
+
+    for (let p = 0; p < numPairs; p++) {
+      const eps = new Float64Array(NUM_PARAMS);
+      for (let k = 0; k < NUM_PARAMS; k++) {
+        eps[k] = randn();
+        wPlus[k]  = weights[k] + sigmaES * eps[k];
+        wMinus[k] = weights[k] - sigmaES * eps[k];
+      }
+      epsilons[p] = eps;
+      losses[2 * p]     = evaluateBatchLoss(batch, wPlus, 60, 0.075).loss;
+      losses[2 * p + 1] = evaluateBatchLoss(batch, wMinus, 60, 0.075).loss;
+    }
+
+    let mean = 0;
+    for (let i = 0; i < losses.length; i++) mean += losses[i];
+    mean /= losses.length;
+    let std = 0;
+    for (let i = 0; i < losses.length; i++) {
+      const d = losses[i] - mean;
+      std += d * d;
+    }
+    std = Math.sqrt(std / losses.length) + 1e-8;
+
+    const grad = new Float64Array(NUM_PARAMS);
+    for (let p = 0; p < numPairs; p++) {
+      const diff = (losses[2 * p] - losses[2 * p + 1]) / std;
+      const eps = epsilons[p];
+      for (let k = 0; k < NUM_PARAMS; k++) {
+        grad[k] += diff * eps[k];
+      }
+    }
+    const scale = 1.0 / (2.0 * numPairs * sigmaES);
+    for (let k = 0; k < NUM_PARAMS; k++) {
+      grad[k] = grad[k] * scale + 0.025 * weights[k];
+    }
+
+    epoch++;
+    const b1 = 0.85, b2 = 0.99, epsAdam = 1e-8;
+    const b1Corr = 1.0 - Math.pow(b1, epoch);
+    const b2Corr = 1.0 - Math.pow(b2, epoch);
+    for (let k = 0; k < NUM_PARAMS; k++) {
+      adamM[k] = b1 * adamM[k] + (1.0 - b1) * grad[k];
+      adamV[k] = b2 * adamV[k] + (1.0 - b2) * grad[k] * grad[k];
+      const mHat = adamM[k] / b1Corr;
+      const vHat = adamV[k] / b2Corr;
+      weights[k] -= lr * mHat / (Math.sqrt(vHat) + epsAdam);
+      if (weights[k] > 5.0) weights[k] = 5.0;
+      if (weights[k] < -5.0) weights[k] = -5.0;
+    }
+
+    const valBatch = [];
+    for (let i = 0; i < 6; i++) valBatch.push(sample4BodySystem());
+    const res = evaluateBatchLoss(valBatch, weights, 72, 0.075);
+    lastEvalLoss = res.loss;
+    lastEvalCap = res.avgCaptured;
+
+    lossHistory.push(lastEvalLoss);
+    capHistory.push(lastEvalCap);
+    if (lossHistory.length > 140) {
+      lossHistory.shift();
+      capHistory.shift();
+    }
+  }
+
+  // =========================================================
+  // 5. Live 4-Body Showcase Simulation + Audio Triggers
+  // =========================================================
+  const BODY_COLORS = ["#f87171", "#fbbf24", "#38bdf8", "#e879f9"];
+  let liveBodies = [];
+  let liveTrails = [[], [], [], []];
+  let liveSwept = [0, 0, 0, 0];
+  let prevRevs = [0, 0, 0, 0];
+  let liveTime = 0;
+
+  function spawnLiveBodies() {
+    liveBodies = sample4BodySystem();
+    liveTrails = [[], [], [], []];
+    liveSwept = [0, 0, 0, 0];
+    prevRevs = [0, 0, 0, 0];
+    liveTime = 0;
+    AudioEngine.playSpawnSweep();
+  }
+  spawnLiveBodies();
+
+  // =========================================================
+  // 6. Pure Canvas 3D Renderer
+  // =========================================================
+  const canvas = document.getElementById("scene");
+  const ctx = canvas.getContext("2d");
+  const wrap = document.getElementById("viewport-wrap");
+
+  let camYaw = 0.65;
+  let camPitch = 0.58;
+  let camDist = 18.5;
+  let dragging = false;
+  let lastMX = 0, lastMY = 0;
+
+  wrap.addEventListener("mousedown", e => {
+    if (e.target.id === "sound-pill" || e.target.closest("#sound-pill")) return;
+    dragging = true;
+    lastMX = e.clientX;
+    lastMY = e.clientY;
+  });
+  window.addEventListener("mouseup", () => dragging = false);
+  window.addEventListener("mousemove", e => {
+    if (!dragging) return;
+    const dx = e.clientX - lastMX;
+    const dy = e.clientY - lastMY;
+    lastMX = e.clientX;
+    lastMY = e.clientY;
+    camYaw += dx * 0.007;
+    camPitch = Math.max(0.15, Math.min(1.45, camPitch + dy * 0.007));
+  });
+  wrap.addEventListener("wheel", e => {
+    e.preventDefault();
+    camDist = Math.max(10.0, Math.min(34.0, camDist + e.deltaY * 0.015));
+  }, { passive: false });
+
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = wrap.clientWidth * dpr;
+    canvas.height = wrap.clientHeight * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+
+  function project3D(x, y, z, w, h) {
+    const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
+    const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
+
+    const x1 = x * cy - y * sy;
+    const y1 = x * sy + y * cy;
+    const z1 = z;
+
+    const y2 = y1 * cp - z1 * sp;
+    const z2 = y1 * sp + z1 * cp;
+
+    const depth = camDist - y2;
+    const scale = Math.min(w, h) * 1.15 / Math.max(1.5, depth);
+    return {
+      sx: w * 0.5 + x1 * scale,
+      sy: h * 0.52 - z2 * scale,
+      depth,
+      scale
+    };
+  }
+
+  function heightToColor(z, shade) {
+    const t = Math.max(0, Math.min(1, (z + 2.5) / 5.2));
+    let r, g, b;
+    if (t < 0.5) {
+      const u = t * 2.0;
+      r = 18 + u * 18;
+      g = 42 + u * 135;
+      b = 115 + u * 95;
+    } else {
+      const u = (t - 0.5) * 2.0;
+      r = 36 + u * 205;
+      g = 177 + u * 18;
+      b = 210 - u * 145;
+    }
+    const lit = 0.55 + 0.55 * shade;
+    return `rgb(${Math.min(255, Math.round(r * lit))},${Math.min(255, Math.round(g * lit))},${Math.min(255, Math.round(b * lit))})`;
+  }
+
+  function renderScene() {
+    const W = wrap.clientWidth;
+    const H = wrap.clientHeight;
+    ctx.clearRect(0, 0, W, H);
+
+    const N = 26;
+    const lim = 5.4;
+    const step = (2 * lim) / N;
+    const pts = new Array(N + 1);
+
+    for (let i = 0; i <= N; i++) {
+      pts[i] = new Array(N + 1);
+      const x = -lim + i * step;
+      for (let j = 0; j <= N; j++) {
+        const y = -lim + j * step;
+        const z = evalSurfaceHeight(x, y, weights);
+        const p = project3D(x, y, z, W, H);
+        pts[i][j] = { x, y, z, sx: p.sx, sy: p.sy, depth: p.depth };
+      }
+    }
+
+    const quads = [];
+    for (let i = 0; i < N; i++) {
+      for (let j = 0; j < N; j++) {
+        const p00 = pts[i][j];
+        const p10 = pts[i + 1][j];
+        const p11 = pts[i + 1][j + 1];
+        const p01 = pts[i][j + 1];
+        const avgDepth = 0.25 * (p00.depth + p10.depth + p11.depth + p01.depth);
+        const avgZ = 0.25 * (p00.z + p10.z + p11.z + p01.z);
+
+        const ux = p10.x - p00.x, uy = p10.y - p00.y, uz = p10.z - p00.z;
+        const vx = p01.x - p00.x, vy = p01.y - p00.y, vz = p01.z - p00.z;
+        const nx = uy * vz - uz * vy;
+        const ny = uz * vx - ux * vz;
+        const nz = ux * vy - uy * vx;
+        const nLen = Math.sqrt(nx * nx + ny * ny + nz * nz) + 1e-8;
+        const shade = Math.max(0.15, (nx * 0.45 + ny * -0.45 + nz * 0.77) / nLen);
+
+        quads.push({ p00, p10, p11, p01, avgDepth, avgZ, shade });
+      }
+    }
+
+    quads.sort((a, b) => b.avgDepth - a.avgDepth);
+
+    for (let q = 0; q < quads.length; q++) {
+      const { p00, p10, p11, p01, avgZ, shade } = quads[q];
+      ctx.beginPath();
+      ctx.moveTo(p00.sx, p00.sy);
+      ctx.lineTo(p10.sx, p10.sy);
+      ctx.lineTo(p11.sx, p11.sy);
+      ctx.lineTo(p01.sx, p01.sy);
+      ctx.closePath();
+      ctx.fillStyle = heightToColor(avgZ, shade);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.09)";
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    }
+
+    ctx.beginPath();
+    const ringSegs = 64;
+    for (let s = 0; s <= ringSegs; s++) {
+      const th = (s / ringSegs) * Math.PI * 2.0;
+      const rx = R_MAX * Math.cos(th);
+      const ry = R_MAX * Math.sin(th);
+      const rz = evalSurfaceHeight(rx, ry, weights) + 0.04;
+      const pr = project3D(rx, ry, rz, W, H);
+      if (s === 0) ctx.moveTo(pr.sx, pr.sy);
+      else ctx.lineTo(pr.sx, pr.sy);
+    }
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([5, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    for (let i = 0; i < 4; i++) {
+      const tr = liveTrails[i];
+      if (tr.length < 2) continue;
+      for (let t = 1; t < tr.length; t++) {
+        const alpha = (t / tr.length) * 0.85;
+        const a = project3D(tr[t - 1].x, tr[t - 1].y, tr[t - 1].z + 0.06, W, H);
+        const b = project3D(tr[t].x, tr[t].y, tr[t].z + 0.06, W, H);
+        ctx.beginPath();
+        ctx.moveTo(a.sx, a.sy);
+        ctx.lineTo(b.sx, b.sy);
+        ctx.strokeStyle = BODY_COLORS[i];
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1.0;
+    }
+
+    const bodyDraw = liveBodies.map((b, i) => {
+      const bz = evalSurfaceHeight(b.x, b.y, weights) + 0.1;
+      const p = project3D(b.x, b.y, bz, W, H);
+      return { i, b, p };
+    }).sort((a, b) => b.p.depth - a.p.depth);
+
+    for (const item of bodyDraw) {
+      const { i, b, p } = item;
+      const rad = Math.max(5.5, 4.5 + Math.cbrt(b.m) * 4.5) * (p.scale / 45.0);
+      const rPx = Math.max(5.5, Math.min(16, rad));
+
+      const grad = ctx.createRadialGradient(p.sx - rPx * 0.3, p.sy - rPx * 0.3, rPx * 0.1, p.sx, p.sy, rPx);
+      grad.addColorStop(0, "#ffffff");
+      grad.addColorStop(0.35, BODY_COLORS[i]);
+      grad.addColorStop(1, "#0f172a");
+
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, rPx, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+  }
+
+  // =========================================================
+  // 7. Telemetry Chart & UI Updates
+  // =========================================================
+  const chartCanvas = document.getElementById("chart");
+  const cctx = chartCanvas.getContext("2d");
+
+  function renderChart() {
+    const dpr = window.devicePixelRatio || 1;
+    const cw = chartCanvas.clientWidth;
+    const ch = chartCanvas.clientHeight;
+    if (chartCanvas.width !== cw * dpr) {
+      chartCanvas.width = cw * dpr;
+      chartCanvas.height = ch * dpr;
+    }
+    cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cctx.clearRect(0, 0, cw, ch);
+
+    cctx.strokeStyle = "rgba(255,255,255,0.06)";
+    cctx.lineWidth = 1;
+    for (let k = 1; k <= 3; k++) {
+      const y = ch - (k / 4) * (ch - 10) - 5;
+      cctx.beginPath();
+      cctx.moveTo(0, y);
+      cctx.lineTo(cw, y);
+      cctx.stroke();
+    }
+
+    if (capHistory.length < 2) return;
+
+    cctx.beginPath();
+    for (let i = 0; i < capHistory.length; i++) {
+      const x = (i / (capHistory.length - 1)) * cw;
+      const y = ch - 5 - (capHistory[i] / 4.0) * (ch - 10);
+      if (i === 0) cctx.moveTo(x, y);
+      else cctx.lineTo(x, y);
+    }
+    cctx.strokeStyle = "#34d399";
+    cctx.lineWidth = 2;
+    cctx.stroke();
+  }
+
+  const bodiesListEl = document.getElementById("bodies-list");
+  const audioEventEl = document.getElementById("audio-event");
+
+  function updateHUD() {
+    document.getElementById("val-epoch").textContent = epoch;
+    document.getElementById("val-captured").textContent = `${lastEvalCap.toFixed(2)} / 4`;
+    document.getElementById("val-loss").textContent = lastEvalLoss.toFixed(2);
+
+    if (AudioEngine.enabled) {
+      if (AudioEngine.eventTimer > 0) {
+        AudioEngine.eventTimer--;
+        audioEventEl.textContent = AudioEngine.lastEventText;
+      } else {
+        audioEventEl.textContent = "Cosmic Synth Active";
+      }
+    } else {
+      audioEventEl.textContent = "Muted";
+    }
+
+    let html = "";
+    for (let i = 0; i < 4; i++) {
+      const b = liveBodies[i];
+      const r = Math.sqrt(b.x * b.x + b.y * b.y);
+      const spd = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+      const revs = Math.abs(liveSwept[i]) / (2 * Math.PI);
+
+      let badgeCls = "b-bound", badgeTxt = "Capturing";
+      if (r > R_MAX + 0.5) {
+        badgeCls = "b-esc";
+        badgeTxt = "Escaped";
+      } else if (r < R_MIN) {
+        badgeCls = "b-esc";
+        badgeTxt = "Core";
+      } else if (revs >= 0.75) {
+        badgeCls = "b-orbit";
+        badgeTxt = "Orbiting";
+      }
+
+      html += `
+        <div class="body-card">
+          <div class="dot" style="background:${BODY_COLORS[i]}"></div>
+          <div>
+            <div style="font-weight:600;">Body ${i + 1} (m = ${b.m.toFixed(2)})</div>
+            <div class="body-stats">r=${r.toFixed(2)} &bull; v=${spd.toFixed(2)} &bull; ${revs.toFixed(1)} rev</div>
+          </div>
+          <div class="badge ${badgeCls}">${badgeTxt}</div>
+        </div>`;
+    }
+    bodiesListEl.innerHTML = html;
+    renderChart();
+  }
+
+  // =========================================================
+  // 8. Controls & Main Animation Loop
+  // =========================================================
+  let isTraining = true;
+  const btnTrain = document.getElementById("btn-train");
+  btnTrain.addEventListener("click", () => {
+    isTraining = !isTraining;
+    btnTrain.textContent = isTraining ? "Pause Learning" : "Resume Learning";
+    btnTrain.className = isTraining ? "active-train" : "";
+  });
+
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    weights.fill(0);
+    adamM.fill(0);
+    adamV.fill(0);
+    epoch = 0;
+    lossHistory.length = 0;
+    capHistory.length = 0;
+    lastEvalLoss = 0;
+    lastEvalCap = 0;
+    spawnLiveBodies();
+  });
+
+  document.getElementById("btn-spawn").addEventListener("click", spawnLiveBodies);
+
+  const soundPill = document.getElementById("sound-pill");
+  const soundPillTxt = document.getElementById("sound-pill-txt");
+  const btnSound = document.getElementById("btn-sound");
+
+  function handleSoundToggle() {
+    const on = AudioEngine.toggle();
+    soundPill.classList.toggle("on", on);
+    soundPillTxt.textContent = on ? "Cosmic Sound: ON" : "Enable Cosmic Sound";
+    btnSound.textContent = on ? "Sound ON" : "Sound OFF";
+    btnSound.className = on ? "active-train" : "";
+  }
+  soundPill.addEventListener("click", handleSoundToggle);
+  btnSound.addEventListener("click", handleSoundToggle);
+
+  document.getElementById("sld-vol").addEventListener("input", e => {
+    const v = parseFloat(e.target.value);
+    AudioEngine.setVolume(v);
+    document.getElementById("lbl-vol").textContent = `${Math.round(v * 100)}%`;
+  });
+  document.getElementById("chk-chimes").addEventListener("change", e => {
+    AudioEngine.chimesEnabled = e.target.checked;
+  });
+
+  document.getElementById("sld-g").addEventListener("input", e => {
+    gSurface = parseFloat(e.target.value);
+    document.getElementById("lbl-g").textContent = gSurface.toFixed(1);
+  });
+  document.getElementById("sld-G").addEventListener("input", e => {
+    G_mutual = parseFloat(e.target.value);
+    document.getElementById("lbl-G").textContent = G_mutual.toFixed(2);
+  });
+  document.getElementById("sld-v").addEventListener("input", e => {
+    vSpread = parseFloat(e.target.value);
+    document.getElementById("lbl-v").textContent = vSpread.toFixed(2);
+  });
+
+  let frameCount = 0;
+  function tick() {
+    if (isTraining) {
+      trainOneEpoch();
+    }
+
+    const dtSim = 0.032;
+    for (let s = 0; s < 2; s++) {
+      stepRK2(liveBodies, weights, dtSim);
+      liveTime += dtSim;
+      for (let i = 0; i < 4; i++) {
+        const b = liveBodies[i];
+        const r2 = b.x * b.x + b.y * b.y;
+        const angMom = b.x * b.vy - b.y * b.vx;
+        liveSwept[i] += (angMom / (r2 + 0.05)) * dtSim;
+
+        // Check revolution chime milestone
+        const revNow = Math.floor(Math.abs(liveSwept[i]) / (2.0 * Math.PI));
+        if (revNow > prevRevs[i] && r2 < R_MAX * R_MAX) {
+          prevRevs[i] = revNow;
+          AudioEngine.playOrbitChime(i, b.m, b.x);
+        }
+      }
+    }
+
+    // Check close gravitational slingshot pairs for audio pulse
+    let pairIdx = 0;
+    for (let i = 0; i < 4; i++) {
+      for (let j = i + 1; j < 4; j++) {
+        if (AudioEngine.slingshotCooldown[pairIdx] > 0) {
+          AudioEngine.slingshotCooldown[pairIdx]--;
+        } else if (G_mutual > 0.05) {
+          const bi = liveBodies[i], bj = liveBodies[j];
+          const d = Math.hypot(bi.x - bj.x, bi.y - bj.y);
+          if (d < 0.78 && Math.hypot(bi.x, bi.y) < R_MAX) {
+            const relV = Math.hypot(bi.vx - bj.vx, bi.vy - bj.vy);
+            if (relV > 0.8) {
+              AudioEngine.playSlingshot(relV, 0.5 * (bi.x + bj.x));
+              AudioEngine.slingshotCooldown[pairIdx] = 45;
+            }
+          }
+        }
+        pairIdx++;
+      }
+    }
+
+    // Update continuous Web Audio synthesis
+    AudioEngine.updateContinuous(liveBodies, weights, lastEvalCap, evalSurfaceHeight);
+
+    for (let i = 0; i < 4; i++) {
+      const b = liveBodies[i];
+      if (Math.hypot(b.x, b.y) < 12.0) {
+        liveTrails[i].push({
+          x: b.x,
+          y: b.y,
+          z: evalSurfaceHeight(b.x, b.y, weights)
+        });
+        if (liveTrails[i].length > 110) liveTrails[i].shift();
+      }
+    }
+
+    if (document.getElementById("chk-autorespawn").checked && liveTime > 10.0) {
+      spawnLiveBodies();
+    }
+
+    renderScene();
+    if (frameCount % 4 === 0) updateHUD();
+    frameCount++;
+
+    requestAnimationFrame(tick);
+  }
+
+  requestAnimationFrame(tick);
+})();
+</script>
+
+</body></html>

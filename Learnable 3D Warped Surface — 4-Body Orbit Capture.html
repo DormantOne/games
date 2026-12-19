@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<!-- saved from url=(0059)file:///C:/Users/sohne/Downloads/ai_studio_code%20(11).html -->
+<html lang="en"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Learnable 3D Warped Surface — 4-Body Orbit Capture</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --panel: #121826;
+    --border: #232d42;
+    --text: #e2e8f0;
+    --muted: #8b9bb4;
+    --accent: #38bdf8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 1fr 360px;
+  }
+  #viewport-wrap {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    background: radial-gradient(circle at 50% 45%, #131c2e 0%, #090d14 100%);
+    cursor: grab;
+  }
+  #viewport-wrap:active { cursor: grabbing; }
+  canvas#scene { width: 100%; height: 100%; display: block; }
+
+  .overlay-badge {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    background: rgba(18, 24, 38, 0.82);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    pointer-events: none;
+  }
+  .overlay-badge h1 {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    color: #f8fafc;
+  }
+  .overlay-badge p {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 3px;
+  }
+  .hint {
+    position: absolute;
+    bottom: 14px;
+    left: 16px;
+    font-size: 11px;
+    color: var(--muted);
+    background: rgba(18, 24, 38, 0.7);
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    pointer-events: none;
+  }
+
+  #sidebar {
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+  }
+  .section {
+    background: rgba(11, 15, 23, 0.55);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .section-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--muted);
+    margin-bottom: 10px;
+    font-weight: 600;
+  }
+  .btn-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  button {
+    background: #1e293b;
+    color: var(--text);
+    border: 1px solid #334155;
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  button:hover { background: #293548; border-color: #475569; }
+  button.primary {
+    background: #0284c7;
+    border-color: #38bdf8;
+    color: #fff;
+  }
+  button.primary:hover { background: #0369a1; }
+  button.active-train {
+    background: #059669;
+    border-color: #34d399;
+    color: #fff;
+  }
+  button.full { grid-column: span 2; }
+
+  .metrics-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .metric-box {
+    background: #0d1320;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 8px;
+    text-align: center;
+  }
+  .metric-val {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .metric-lbl { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  canvas#chart {
+    width: 100%;
+    height: 82px;
+    background: #0a0f1a;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: block;
+  }
+
+  .slider-row {
+    margin-bottom: 9px;
+  }
+  .slider-row:last-child { margin-bottom: 0; }
+  .slider-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+  .slider-head span:last-child {
+    font-family: ui-monospace, monospace;
+    color: var(--accent);
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .body-card {
+    display: grid;
+    grid-template-columns: 12px 1fr auto;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    background: #0d1320;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-bottom: 6px;
+    font-size: 11px;
+  }
+  .body-card:last-child { margin-bottom: 0; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .body-stats {
+    font-family: ui-monospace, monospace;
+    color: var(--muted);
+    font-size: 10.5px;
+  }
+  .badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+    text-transform: uppercase;
+  }
+  .b-orbit { background: rgba(52, 211, 153, 0.16); color: var(--green); }
+  .b-bound { background: rgba(251, 191, 36, 0.16); color: var(--amber); }
+  .b-esc   { background: rgba(248, 113, 113, 0.16); color: var(--red); }
+
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text);
+    margin-top: 8px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div id="viewport-wrap">
+  <canvas id="scene" width="1470" height="988"></canvas>
+  <div class="overlay-badge">
+    <h1>Learnable 3D Warped Surface — 4-Body Orbit Capture</h1>
+    <p>Exact constrained 3D surface mechanics + mutual N-body gravity. Surface learns to warp from flat.</p>
+  </div>
+  <div class="hint">Drag to rotate 3D view • Scroll to zoom • Ring = capture boundary (R = 5.0)</div>
+</div>
+
+<div id="sidebar">
+  <div class="section">
+    <div class="section-title">Learning &amp; Simulation</div>
+    <div class="btn-grid">
+      <button id="btn-train" class="active-train">Pause Learning</button>
+      <button id="btn-reset">Flatten Surface</button>
+      <button id="btn-spawn" class="primary full">Spawn New 4 Arbitrary Bodies</button>
+    </div>
+    <label class="check-row">
+      <input type="checkbox" id="chk-autorespawn" checked="">
+      Auto-spawn fresh random 4 bodies every 10s
+    </label>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Optimization Telemetry</div>
+    <div class="metrics-row">
+      <div class="metric-box">
+        <div class="metric-val" id="val-epoch">12973</div>
+        <div class="metric-lbl">Epoch</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-val" id="val-captured">0.00 / 4</div>
+        <div class="metric-lbl">Avg Captured</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-val" id="val-loss">-1.33</div>
+        <div class="metric-lbl">Loss</div>
+      </div>
+    </div>
+    <canvas id="chart" width="356" height="100"></canvas>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Physics Parameters</div>
+    <div class="slider-row">
+      <div class="slider-head"><span>Surface Gravity (g)</span><span id="lbl-g">2.2</span></div>
+      <input type="range" id="sld-g" min="0.5" max="4.5" step="0.1" value="2.2">
+    </div>
+    <div class="slider-row">
+      <div class="slider-head"><span>Mutual 4-Body Gravity (G)</span><span id="lbl-G">0.40</span></div>
+      <input type="range" id="sld-G" min="0.0" max="1.2" step="0.05" value="0.40">
+    </div>
+    <div class="slider-row">
+      <div class="slider-head"><span>Initial Velocity Spread</span><span id="lbl-v">1.60</span></div>
+      <input type="range" id="sld-v" min="0.4" max="2.6" step="0.1" value="1.60">
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Live 4 Bodies (Arbitrary Mass &amp; Velocity)</div>
+    <div id="bodies-list">
+        <div class="body-card">
+          <div class="dot" style="background:#f87171"></div>
+          <div>
+            <div style="font-weight:600;">Body 1 (m = 2.73)</div>
+            <div class="body-stats">r=2.78 • v=2.50 • 0.5 rev</div>
+          </div>
+          <div class="badge b-bound">Capturing</div>
+        </div>
+        <div class="body-card">
+          <div class="dot" style="background:#fbbf24"></div>
+          <div>
+            <div style="font-weight:600;">Body 2 (m = 1.99)</div>
+            <div class="body-stats">r=3.92 • v=0.39 • 0.1 rev</div>
+          </div>
+          <div class="badge b-bound">Capturing</div>
+        </div>
+        <div class="body-card">
+          <div class="dot" style="background:#38bdf8"></div>
+          <div>
+            <div style="font-weight:600;">Body 3 (m = 2.64)</div>
+            <div class="body-stats">r=3.03 • v=1.19 • 0.7 rev</div>
+          </div>
+          <div class="badge b-bound">Capturing</div>
+        </div>
+        <div class="body-card">
+          <div class="dot" style="background:#e879f9"></div>
+          <div>
+            <div style="font-weight:600;">Body 4 (m = 1.19)</div>
+            <div class="body-stats">r=1.95 • v=0.15 • 0.2 rev</div>
+          </div>
+          <div class="badge b-bound">Capturing</div>
+        </div></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // =========================================================
+  // 1. Parameterized Smooth 3D Surface: z = sum_k w_k * phi_k(x, y)
+  //    4 Radial Basis Functions + 5x5 2D Gaussian RBF Grid (29 params)
+  // =========================================================
+  const GRID_COORDS = [-3.2, -1.6, 0.0, 1.6, 3.2];
+  const RBF_SIGMA2 = 1.45 * 1.45;
+  const RADIAL_COUNT = 4;
+  const RBF_CENTERS = [];
+  for (let i = 0; i < GRID_COORDS.length; i++) {
+    for (let j = 0; j < GRID_COORDS.length; j++) {
+      RBF_CENTERS.push([GRID_COORDS[i], GRID_COORDS[j]]);
+    }
+  }
+  const NUM_PARAMS = RADIAL_COUNT + RBF_CENTERS.length; // 29
+
+  // Surface weights (start completely flat = 0)
+  let weights = new Float64Array(NUM_PARAMS);
+
+  // Adam optimizer state
+  let adamM = new Float64Array(NUM_PARAMS);
+  let adamV = new Float64Array(NUM_PARAMS);
+  let epoch = 0;
+
+  // Physics constants
+  let gSurface = 2.2;
+  let G_mutual = 0.40;
+  let vSpread = 1.60;
+  const EPS_SOFT = 0.35;
+  const R_MIN = 0.45;
+  const R_MAX = 5.0;
+
+  // Evaluate z, grad(hx, hy), and Hessian(hxx, hyy, hxy) on surface
+  function evalSurfaceFull(x, y, w) {
+    let z = 0, hx = 0, hy = 0, hxx = 0, hyy = 0, hxy = 0;
+    const r2 = x * x + y * y;
+
+    // 0: Harmonic bowl (r^2 / 25)
+    {
+      const wt = w[0];
+      z   += wt * (r2 / 25.0);
+      hx  += wt * (2.0 * x / 25.0);
+      hy  += wt * (2.0 * y / 25.0);
+      hxx += wt * (2.0 / 25.0);
+      hyy += wt * (2.0 / 25.0);
+    }
+    // 1: Quartic rim (r^4 / 625)
+    {
+      const wt = w[1];
+      z   += wt * ((r2 * r2) / 625.0);
+      hx  += wt * (4.0 * x * r2 / 625.0);
+      hy  += wt * (4.0 * y * r2 / 625.0);
+      hxx += wt * (4.0 * (r2 + 2.0 * x * x) / 625.0);
+      hyy += wt * (4.0 * (r2 + 2.0 * y * y) / 625.0);
+      hxy += wt * (8.0 * x * y / 625.0);
+    }
+    // 2: Narrow core Gaussian (sigma = 0.9)
+    {
+      const wt = w[2];
+      const s = 0.81;
+      const g = Math.exp(-r2 / (2.0 * s));
+      const invS = 1.0 / s, invS2 = invS * invS;
+      z   += wt * g;
+      hx  += wt * (-x * invS * g);
+      hy  += wt * (-y * invS * g);
+      hxx += wt * ((x * x * invS2 - invS) * g);
+      hyy += wt * ((y * y * invS2 - invS) * g);
+      hxy += wt * (x * y * invS2 * g);
+    }
+    // 3: Mid-range funnel Gaussian (sigma = 2.2)
+    {
+      const wt = w[3];
+      const s = 4.84;
+      const g = Math.exp(-r2 / (2.0 * s));
+      const invS = 1.0 / s, invS2 = invS * invS;
+      z   += wt * g;
+      hx  += wt * (-x * invS * g);
+      hy  += wt * (-y * invS * g);
+      hxx += wt * ((x * x * invS2 - invS) * g);
+      hyy += wt * ((y * y * invS2 - invS) * g);
+      hxy += wt * (x * y * invS2 * g);
+    }
+    // 4..28: 5x5 2D Gaussian grid
+    const invS = 1.0 / RBF_SIGMA2;
+    const invS2 = invS * invS;
+    for (let k = 0; k < RBF_CENTERS.length; k++) {
+      const wt = w[RADIAL_COUNT + k];
+      if (Math.abs(wt) < 1e-7) continue;
+      const dx = x - RBF_CENTERS[k][0];
+      const dy = y - RBF_CENTERS[k][1];
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 22.0) continue; // fast cutoff
+      const g = Math.exp(-0.5 * d2 * invS);
+      z   += wt * g;
+      hx  += wt * (-dx * invS * g);
+      hy  += wt * (-dy * invS * g);
+      hxx += wt * ((dx * dx * invS2 - invS) * g);
+      hyy += wt * ((dy * dy * invS2 - invS) * g);
+      hxy += wt * (dx * dy * invS2 * g);
+    }
+    return { z, hx, hy, hxx, hyy, hxy };
+  }
+
+  function evalSurfaceHeight(x, y, w) {
+    let z = 0;
+    const r2 = x * x + y * y;
+    z += w[0] * (r2 / 25.0);
+    z += w[1] * ((r2 * r2) / 625.0);
+    z += w[2] * Math.exp(-r2 / 1.62);
+    z += w[3] * Math.exp(-r2 / 9.68);
+    const invS = 1.0 / RBF_SIGMA2;
+    for (let k = 0; k < RBF_CENTERS.length; k++) {
+      const wt = w[RADIAL_COUNT + k];
+      if (Math.abs(wt) < 1e-7) continue;
+      const dx = x - RBF_CENTERS[k][0];
+      const dy = y - RBF_CENTERS[k][1];
+      const d2 = dx * dx + dy * dy;
+      if (d2 < 22.0) z += wt * Math.exp(-0.5 * d2 * invS);
+    }
+    return z;
+  }
+
+  // =========================================================
+  // 2. Exact Constrained 3D Surface + 4-Body Dynamics (RK2)
+  // =========================================================
+  function computeAccelerations(state, w) {
+    // state: 4 bodies { x, y, vx, vy, m }
+    const surf = new Array(4);
+    for (let i = 0; i < 4; i++) {
+      surf[i] = evalSurfaceFull(state[i].x, state[i].y, w);
+    }
+
+    const ax = new Float64Array(4);
+    const ay = new Float64Array(4);
+
+    for (let i = 0; i < 4; i++) {
+      const b = state[i];
+      const s = surf[i];
+
+      // Mutual 3D gravity from the other 3 bodies
+      let fx = 0, fy = 0, fz = 0;
+      if (G_mutual > 0) {
+        for (let j = 0; j < 4; j++) {
+          if (i === j) continue;
+          const bj = state[j];
+          const sj = surf[j];
+          const dx = bj.x - b.x;
+          const dy = bj.y - b.y;
+          const dz = sj.z - s.z;
+          const d2 = dx * dx + dy * dy + dz * dz + EPS_SOFT * EPS_SOFT;
+          const invD3 = G_mutual * bj.m / (d2 * Math.sqrt(d2));
+          fx += dx * invD3;
+          fy += dy * invD3;
+          fz += dz * invD3;
+        }
+      }
+
+      // Exact Euler-Lagrange constraint multiplier lambda for surface z = h(x,y)
+      const curv = b.vx * b.vx * s.hxx + 2.0 * b.vx * b.vy * s.hxy + b.vy * b.vy * s.hyy;
+      const denom = 1.0 + s.hx * s.hx + s.hy * s.hy;
+      const lambda = (gSurface - fz + s.hx * fx + s.hy * fy + curv) / denom;
+
+      ax[i] = fx - lambda * s.hx;
+      ay[i] = fy - lambda * s.hy;
+    }
+    return { ax, ay };
+  }
+
+  function stepRK2(bodies, w, dt) {
+    const k1 = computeAccelerations(bodies, w);
+    const mid = new Array(4);
+    for (let i = 0; i < 4; i++) {
+      const b = bodies[i];
+      mid[i] = {
+        x:  b.x  + 0.5 * dt * b.vx,
+        y:  b.y  + 0.5 * dt * b.vy,
+        vx: b.vx + 0.5 * dt * k1.ax[i],
+        vy: b.vy + 0.5 * dt * k1.ay[i],
+        m:  b.m
+      };
+    }
+    const k2 = computeAccelerations(mid, w);
+    for (let i = 0; i < 4; i++) {
+      const b = bodies[i];
+      b.x  += dt * mid[i].vx;
+      b.y  += dt * mid[i].vy;
+      b.vx += dt * k2.ax[i];
+      b.vy += dt * k2.ay[i];
+
+      // Safety velocity cap against extreme close-encounter numerical spikes
+      const v2 = b.vx * b.vx + b.vy * b.vy;
+      if (v2 > 144.0) {
+        const s = 12.0 / Math.sqrt(v2);
+        b.vx *= s;
+        b.vy *= s;
+      }
+    }
+  }
+
+  // =========================================================
+  // 3. Random 4-Body Initializer & Orbit Capture Evaluator
+  // =========================================================
+  function sample4BodySystem(rng = Math.random) {
+    const sys = [];
+    for (let i = 0; i < 4; i++) {
+      const m = 0.3 + rng() * 2.7; // arbitrary mass in [0.3, 3.0]
+      const r = 1.2 + rng() * 2.5;
+      const th = rng() * Math.PI * 2.0;
+      const vx = (rng() * 2.0 - 1.0) * vSpread;
+      const vy = (rng() * 2.0 - 1.0) * vSpread;
+      sys.push({
+        x: r * Math.cos(th),
+        y: r * Math.sin(th),
+        vx, vy, m
+      });
+    }
+    return sys;
+  }
+
+  function cloneSystem(sys) {
+    return sys.map(b => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, m: b.m }));
+  }
+
+  function evaluateBatchLoss(batch, w, steps = 68, dt = 0.075) {
+    let totalLoss = 0;
+    let totalCaptured = 0;
+    const halfStep = Math.floor(steps / 2);
+
+    for (let bIdx = 0; bIdx < batch.length; bIdx++) {
+      const sys = cloneSystem(batch[bIdx]);
+      const lateBound = [true, true, true, true];
+      const sweptAngle = [0, 0, 0, 0];
+
+      for (let t = 0; t < steps; t++) {
+        stepRK2(sys, w, dt);
+        for (let i = 0; i < 4; i++) {
+          const b = sys[i];
+          const r = Math.sqrt(b.x * b.x + b.y * b.y + 1e-6);
+          const angMom = b.x * b.vy - b.y * b.vx;
+          const vTan = Math.abs(angMom) / (r + 0.1);
+
+          const esc = Math.max(0, r - R_MAX);
+          const col = Math.max(0, R_MIN - r);
+          const sigOut = 1.0 / (1.0 + Math.exp(-3.0 * (R_MAX - r)));
+          const sigIn  = 1.0 / (1.0 + Math.exp(-5.0 * (r - R_MIN)));
+          const inZone = sigOut * sigIn;
+
+          const stepLoss =
+            2.6 * esc * esc +
+            2.2 * col * col -
+            1.6 * inZone * Math.tanh(vTan / 0.75);
+          totalLoss += stepLoss / (steps * 4 * batch.length);
+
+          if (t >= halfStep) {
+            if (r <= R_MIN || r >= R_MAX) lateBound[i] = false;
+          }
+          sweptAngle[i] += (angMom / (r * r + 0.05)) * dt;
+        }
+      }
+
+      for (let i = 0; i < 4; i++) {
+        if (lateBound[i] && Math.abs(sweptAngle[i]) >= Math.PI * 1.5) {
+          totalCaptured += 1;
+        }
+      }
+    }
+
+    // Smoothness / height regularization so surface remains well-conditioned
+    let reg = 0;
+    for (let k = 0; k < NUM_PARAMS; k++) reg += weights[k] * weights[k];
+    totalLoss += 0.012 * (reg / NUM_PARAMS);
+
+    return {
+      loss: totalLoss,
+      avgCaptured: totalCaptured / batch.length
+    };
+  }
+
+  // Gaussian RNG (Box-Muller)
+  function randn() {
+    let u = 0, v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  }
+
+  // =========================================================
+  // 4. Online Antithetic ES + Adam Learning Step
+  // =========================================================
+  const lossHistory = [];
+  const capHistory = [];
+  let lastEvalLoss = 0;
+  let lastEvalCap = 0;
+
+  function trainOneEpoch() {
+    const batchSize = 5;
+    const batch = [];
+    for (let i = 0; i < batchSize; i++) batch.push(sample4BodySystem());
+
+    const numPairs = 14;
+    const sigmaES = 0.14;
+    const lr = 0.07;
+
+    const epsilons = new Array(numPairs);
+    const losses = new Float64Array(numPairs * 2);
+    const wPlus = new Float64Array(NUM_PARAMS);
+    const wMinus = new Float64Array(NUM_PARAMS);
+
+    for (let p = 0; p < numPairs; p++) {
+      const eps = new Float64Array(NUM_PARAMS);
+      for (let k = 0; k < NUM_PARAMS; k++) {
+        eps[k] = randn();
+        wPlus[k]  = weights[k] + sigmaES * eps[k];
+        wMinus[k] = weights[k] - sigmaES * eps[k];
+      }
+      epsilons[p] = eps;
+      losses[2 * p]     = evaluateBatchLoss(batch, wPlus, 60, 0.075).loss;
+      losses[2 * p + 1] = evaluateBatchLoss(batch, wMinus, 60, 0.075).loss;
+    }
+
+    // Z-score normalize fitness differences for rock-solid step sizes
+    let mean = 0;
+    for (let i = 0; i < losses.length; i++) mean += losses[i];
+    mean /= losses.length;
+    let std = 0;
+    for (let i = 0; i < losses.length; i++) {
+      const d = losses[i] - mean;
+      std += d * d;
+    }
+    std = Math.sqrt(std / losses.length) + 1e-8;
+
+    const grad = new Float64Array(NUM_PARAMS);
+    for (let p = 0; p < numPairs; p++) {
+      const diff = (losses[2 * p] - losses[2 * p + 1]) / std;
+      const eps = epsilons[p];
+      for (let k = 0; k < NUM_PARAMS; k++) {
+        grad[k] += diff * eps[k];
+      }
+    }
+    const scale = 1.0 / (2.0 * numPairs * sigmaES);
+    for (let k = 0; k < NUM_PARAMS; k++) {
+      grad[k] = grad[k] * scale + 0.025 * weights[k];
+    }
+
+    // Adam update
+    epoch++;
+    const b1 = 0.85, b2 = 0.99, epsAdam = 1e-8;
+    const b1Corr = 1.0 - Math.pow(b1, epoch);
+    const b2Corr = 1.0 - Math.pow(b2, epoch);
+    for (let k = 0; k < NUM_PARAMS; k++) {
+      adamM[k] = b1 * adamM[k] + (1.0 - b1) * grad[k];
+      adamV[k] = b2 * adamV[k] + (1.0 - b2) * grad[k] * grad[k];
+      const mHat = adamM[k] / b1Corr;
+      const vHat = adamV[k] / b2Corr;
+      weights[k] -= lr * mHat / (Math.sqrt(vHat) + epsAdam);
+      // Soft clamp to keep visualization clean
+      if (weights[k] > 5.0) weights[k] = 5.0;
+      if (weights[k] < -5.0) weights[k] = -5.0;
+    }
+
+    // Evaluate current surface on a fresh validation batch every epoch
+    const valBatch = [];
+    for (let i = 0; i < 6; i++) valBatch.push(sample4BodySystem());
+    const res = evaluateBatchLoss(valBatch, weights, 72, 0.075);
+    lastEvalLoss = res.loss;
+    lastEvalCap = res.avgCaptured;
+
+    lossHistory.push(lastEvalLoss);
+    capHistory.push(lastEvalCap);
+    if (lossHistory.length > 140) {
+      lossHistory.shift();
+      capHistory.shift();
+    }
+  }
+
+  // =========================================================
+  // 5. Live 4-Body Showcase Simulation
+  // =========================================================
+  const BODY_COLORS = ["#f87171", "#fbbf24", "#38bdf8", "#e879f9"];
+  let liveBodies = [];
+  let liveTrails = [[], [], [], []];
+  let liveSwept = [0, 0, 0, 0];
+  let liveTime = 0;
+
+  function spawnLiveBodies() {
+    liveBodies = sample4BodySystem();
+    liveTrails = [[], [], [], []];
+    liveSwept = [0, 0, 0, 0];
+    liveTime = 0;
+  }
+  spawnLiveBodies();
+
+  // =========================================================
+  // 6. Pure Canvas 3D Renderer (Zero External Dependencies)
+  // =========================================================
+  const canvas = document.getElementById("scene");
+  const ctx = canvas.getContext("2d");
+  const wrap = document.getElementById("viewport-wrap");
+
+  let camYaw = 0.65;
+  let camPitch = 0.58;
+  let camDist = 18.5;
+  let dragging = false;
+  let lastMX = 0, lastMY = 0;
+
+  wrap.addEventListener("mousedown", e => {
+    dragging = true;
+    lastMX = e.clientX;
+    lastMY = e.clientY;
+  });
+  window.addEventListener("mouseup", () => dragging = false);
+  window.addEventListener("mousemove", e => {
+    if (!dragging) return;
+    const dx = e.clientX - lastMX;
+    const dy = e.clientY - lastMY;
+    lastMX = e.clientX;
+    lastMY = e.clientY;
+    camYaw += dx * 0.007;
+    camPitch = Math.max(0.15, Math.min(1.45, camPitch + dy * 0.007));
+  });
+  wrap.addEventListener("wheel", e => {
+    e.preventDefault();
+    camDist = Math.max(10.0, Math.min(34.0, camDist + e.deltaY * 0.015));
+  }, { passive: false });
+
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = wrap.clientWidth * dpr;
+    canvas.height = wrap.clientHeight * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+
+  function project3D(x, y, z, w, h) {
+    // Rotate around Z (yaw) then tilt X (pitch)
+    const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
+    const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
+
+    const x1 = x * cy - y * sy;
+    const y1 = x * sy + y * cy;
+    const z1 = z;
+
+    const y2 = y1 * cp - z1 * sp;
+    const z2 = y1 * sp + z1 * cp;
+
+    const depth = camDist - y2;
+    const scale = Math.min(w, h) * 1.15 / Math.max(1.5, depth);
+    return {
+      sx: w * 0.5 + x1 * scale,
+      sy: h * 0.52 - z2 * scale,
+      depth,
+      scale
+    };
+  }
+
+  function heightToColor(z, shade) {
+    // Map z in [-2.8, 3.2] to deep indigo -> cyan -> amber
+    const t = Math.max(0, Math.min(1, (z + 2.5) / 5.2));
+    let r, g, b;
+    if (t < 0.5) {
+      const u = t * 2.0;
+      r = 18 + u * 18;
+      g = 42 + u * 135;
+      b = 115 + u * 95;
+    } else {
+      const u = (t - 0.5) * 2.0;
+      r = 36 + u * 205;
+      g = 177 + u * 18;
+      b = 210 - u * 145;
+    }
+    const lit = 0.55 + 0.55 * shade;
+    return `rgb(${Math.min(255, Math.round(r * lit))},${Math.min(255, Math.round(g * lit))},${Math.min(255, Math.round(b * lit))})`;
+  }
+
+  function renderScene() {
+    const W = wrap.clientWidth;
+    const H = wrap.clientHeight;
+    ctx.clearRect(0, 0, W, H);
+
+    // Build surface mesh
+    const N = 26;
+    const lim = 5.4;
+    const step = (2 * lim) / N;
+    const pts = new Array(N + 1);
+
+    for (let i = 0; i <= N; i++) {
+      pts[i] = new Array(N + 1);
+      const x = -lim + i * step;
+      for (let j = 0; j <= N; j++) {
+        const y = -lim + j * step;
+        const z = evalSurfaceHeight(x, y, weights);
+        const p = project3D(x, y, z, W, H);
+        pts[i][j] = { x, y, z, sx: p.sx, sy: p.sy, depth: p.depth };
+      }
+    }
+
+    // Collect quads for Painter's depth sorting
+    const quads = [];
+    for (let i = 0; i < N; i++) {
+      for (let j = 0; j < N; j++) {
+        const p00 = pts[i][j];
+        const p10 = pts[i + 1][j];
+        const p11 = pts[i + 1][j + 1];
+        const p01 = pts[i][j + 1];
+        const avgDepth = 0.25 * (p00.depth + p10.depth + p11.depth + p01.depth);
+        const avgZ = 0.25 * (p00.z + p10.z + p11.z + p01.z);
+
+        // Facet normal for diffuse lighting
+        const ux = p10.x - p00.x, uy = p10.y - p00.y, uz = p10.z - p00.z;
+        const vx = p01.x - p00.x, vy = p01.y - p00.y, vz = p01.z - p00.z;
+        const nx = uy * vz - uz * vy;
+        const ny = uz * vx - ux * vz;
+        const nz = ux * vy - uy * vx;
+        const nLen = Math.sqrt(nx * nx + ny * ny + nz * nz) + 1e-8;
+        const shade = Math.max(0.15, (nx * 0.45 + ny * -0.45 + nz * 0.77) / nLen);
+
+        quads.push({ p00, p10, p11, p01, avgDepth, avgZ, shade });
+      }
+    }
+
+    quads.sort((a, b) => b.avgDepth - a.avgDepth);
+
+    for (let q = 0; q < quads.length; q++) {
+      const { p00, p10, p11, p01, avgZ, shade } = quads[q];
+      ctx.beginPath();
+      ctx.moveTo(p00.sx, p00.sy);
+      ctx.lineTo(p10.sx, p10.sy);
+      ctx.lineTo(p11.sx, p11.sy);
+      ctx.lineTo(p01.sx, p01.sy);
+      ctx.closePath();
+      ctx.fillStyle = heightToColor(avgZ, shade);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.09)";
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    }
+
+    // Draw capture boundary ring R_MAX = 5.0 projected on surface
+    ctx.beginPath();
+    const ringSegs = 64;
+    for (let s = 0; s <= ringSegs; s++) {
+      const th = (s / ringSegs) * Math.PI * 2.0;
+      const rx = R_MAX * Math.cos(th);
+      const ry = R_MAX * Math.sin(th);
+      const rz = evalSurfaceHeight(rx, ry, weights) + 0.04;
+      const pr = project3D(rx, ry, rz, W, H);
+      if (s === 0) ctx.moveTo(pr.sx, pr.sy);
+      else ctx.lineTo(pr.sx, pr.sy);
+    }
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([5, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Draw 3D orbital trails
+    for (let i = 0; i < 4; i++) {
+      const tr = liveTrails[i];
+      if (tr.length < 2) continue;
+      for (let t = 1; t < tr.length; t++) {
+        const alpha = (t / tr.length) * 0.85;
+        const a = project3D(tr[t - 1].x, tr[t - 1].y, tr[t - 1].z + 0.06, W, H);
+        const b = project3D(tr[t].x, tr[t].y, tr[t].z + 0.06, W, H);
+        ctx.beginPath();
+        ctx.moveTo(a.sx, a.sy);
+        ctx.lineTo(b.sx, b.sy);
+        ctx.strokeStyle = BODY_COLORS[i];
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1.0;
+    }
+
+    // Draw 4 bodies sorted by depth
+    const bodyDraw = liveBodies.map((b, i) => {
+      const bz = evalSurfaceHeight(b.x, b.y, weights) + 0.1;
+      const p = project3D(b.x, b.y, bz, W, H);
+      return { i, b, p };
+    }).sort((a, b) => b.p.depth - a.p.depth);
+
+    for (const item of bodyDraw) {
+      const { i, b, p } = item;
+      const rad = Math.max(5.5, 4.5 + Math.cbrt(b.m) * 4.5) * (p.scale / 45.0);
+      const rPx = Math.max(5.5, Math.min(16, rad));
+
+      // Glow
+      const grad = ctx.createRadialGradient(p.sx - rPx * 0.3, p.sy - rPx * 0.3, rPx * 0.1, p.sx, p.sy, rPx);
+      grad.addColorStop(0, "#ffffff");
+      grad.addColorStop(0.35, BODY_COLORS[i]);
+      grad.addColorStop(1, "#0f172a");
+
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, rPx, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+  }
+
+  // =========================================================
+  // 7. Telemetry Chart & UI Updates
+  // =========================================================
+  const chartCanvas = document.getElementById("chart");
+  const cctx = chartCanvas.getContext("2d");
+
+  function renderChart() {
+    const dpr = window.devicePixelRatio || 1;
+    const cw = chartCanvas.clientWidth;
+    const ch = chartCanvas.clientHeight;
+    if (chartCanvas.width !== cw * dpr) {
+      chartCanvas.width = cw * dpr;
+      chartCanvas.height = ch * dpr;
+    }
+    cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cctx.clearRect(0, 0, cw, ch);
+
+    // Grid lines for 0..4 captured orbits
+    cctx.strokeStyle = "rgba(255,255,255,0.06)";
+    cctx.lineWidth = 1;
+    for (let k = 1; k <= 3; k++) {
+      const y = ch - (k / 4) * (ch - 10) - 5;
+      cctx.beginPath();
+      cctx.moveTo(0, y);
+      cctx.lineTo(cw, y);
+      cctx.stroke();
+    }
+
+    if (capHistory.length < 2) return;
+
+    // Captured orbits curve (green)
+    cctx.beginPath();
+    for (let i = 0; i < capHistory.length; i++) {
+      const x = (i / (capHistory.length - 1)) * cw;
+      const y = ch - 5 - (capHistory[i] / 4.0) * (ch - 10);
+      if (i === 0) cctx.moveTo(x, y);
+      else cctx.lineTo(x, y);
+    }
+    cctx.strokeStyle = "#34d399";
+    cctx.lineWidth = 2;
+    cctx.stroke();
+  }
+
+  const bodiesListEl = document.getElementById("bodies-list");
+  function updateHUD() {
+    document.getElementById("val-epoch").textContent = epoch;
+    document.getElementById("val-captured").textContent = `${lastEvalCap.toFixed(2)} / 4`;
+    document.getElementById("val-loss").textContent = lastEvalLoss.toFixed(2);
+
+    let html = "";
+    for (let i = 0; i < 4; i++) {
+      const b = liveBodies[i];
+      const r = Math.sqrt(b.x * b.x + b.y * b.y);
+      const spd = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+      const revs = Math.abs(liveSwept[i]) / (2 * Math.PI);
+
+      let badgeCls = "b-bound", badgeTxt = "Capturing";
+      if (r > R_MAX + 0.5) {
+        badgeCls = "b-esc";
+        badgeTxt = "Escaped";
+      } else if (r < R_MIN) {
+        badgeCls = "b-esc";
+        badgeTxt = "Core";
+      } else if (revs >= 0.75) {
+        badgeCls = "b-orbit";
+        badgeTxt = "Orbiting";
+      }
+
+      html += `
+        <div class="body-card">
+          <div class="dot" style="background:${BODY_COLORS[i]}"></div>
+          <div>
+            <div style="font-weight:600;">Body ${i + 1} (m = ${b.m.toFixed(2)})</div>
+            <div class="body-stats">r=${r.toFixed(2)} &bull; v=${spd.toFixed(2)} &bull; ${revs.toFixed(1)} rev</div>
+          </div>
+          <div class="badge ${badgeCls}">${badgeTxt}</div>
+        </div>`;
+    }
+    bodiesListEl.innerHTML = html;
+    renderChart();
+  }
+
+  // =========================================================
+  // 8. Controls & Main Animation Loop
+  // =========================================================
+  let isTraining = true;
+  const btnTrain = document.getElementById("btn-train");
+  btnTrain.addEventListener("click", () => {
+    isTraining = !isTraining;
+    btnTrain.textContent = isTraining ? "Pause Learning" : "Resume Learning";
+    btnTrain.className = isTraining ? "active-train" : "";
+  });
+
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    weights.fill(0);
+    adamM.fill(0);
+    adamV.fill(0);
+    epoch = 0;
+    lossHistory.length = 0;
+    capHistory.length = 0;
+    lastEvalLoss = 0;
+    lastEvalCap = 0;
+    spawnLiveBodies();
+  });
+
+  document.getElementById("btn-spawn").addEventListener("click", spawnLiveBodies);
+
+  document.getElementById("sld-g").addEventListener("input", e => {
+    gSurface = parseFloat(e.target.value);
+    document.getElementById("lbl-g").textContent = gSurface.toFixed(1);
+  });
+  document.getElementById("sld-G").addEventListener("input", e => {
+    G_mutual = parseFloat(e.target.value);
+    document.getElementById("lbl-G").textContent = G_mutual.toFixed(2);
+  });
+  document.getElementById("sld-v").addEventListener("input", e => {
+    vSpread = parseFloat(e.target.value);
+    document.getElementById("lbl-v").textContent = vSpread.toFixed(2);
+  });
+
+  let frameCount = 0;
+  function tick() {
+    // 1. Run 1 learning epoch per frame while training is active
+    if (isTraining) {
+      trainOneEpoch();
+    }
+
+    // 2. Step live 4-body visual simulation (2 substeps per frame for smoothness)
+    const dtSim = 0.032;
+    for (let s = 0; s < 2; s++) {
+      stepRK2(liveBodies, weights, dtSim);
+      liveTime += dtSim;
+      for (let i = 0; i < 4; i++) {
+        const b = liveBodies[i];
+        const r2 = b.x * b.x + b.y * b.y;
+        const angMom = b.x * b.vy - b.y * b.vx;
+        liveSwept[i] += (angMom / (r2 + 0.05)) * dtSim;
+      }
+    }
+
+    // Record 3D trails
+    for (let i = 0; i < 4; i++) {
+      const b = liveBodies[i];
+      if (Math.hypot(b.x, b.y) < 12.0) {
+        liveTrails[i].push({
+          x: b.x,
+          y: b.y,
+          z: evalSurfaceHeight(b.x, b.y, weights)
+        });
+        if (liveTrails[i].length > 110) liveTrails[i].shift();
+      }
+    }
+
+    // Auto-respawn showcase bodies every 10 seconds of simulation time
+    if (document.getElementById("chk-autorespawn").checked && liveTime > 10.0) {
+      spawnLiveBodies();
+    }
+
+    // 3. Render 3D scene & HUD
+    renderScene();
+    if (frameCount % 4 === 0) updateHUD();
+    frameCount++;
+
+    requestAnimationFrame(tick);
+  }
+
+  requestAnimationFrame(tick);
+})();
+</script>
+
+</body></html>
