@@ -289,7 +289,26 @@ body.cover .lesson .prose,body.cover .lesson .formal{filter:blur(8px);user-selec
 .btn.nudge{animation:nudge 1.5s ease-in-out 3}
 @keyframes nudge{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--good) 70%,transparent)}50%{box-shadow:0 0 0 9px transparent}}
 .relay a{color:var(--fact)}
-.paste{display:block;width:100%;height:58px;padding:9px 11px;border:1px dashed var(--rule-strong);border-radius:8px;background:var(--paper);color:var(--ink);font-size:14px;line-height:1.4;resize:vertical}
+.paste-target{display:grid;gap:6px;padding:12px;border:1.5px solid var(--fact);border-radius:10px;background:var(--sheet)}
+.paste-label{font-weight:650;font-size:15px;color:var(--fact);cursor:text}
+.paste{display:block;width:100%;height:86px;padding:12px;border:1px dashed var(--rule-strong);border-radius:8px;background:var(--paper);color:var(--ink);font-size:15px;line-height:1.4;resize:vertical}
+.paste:hover,.paste:focus{border:1px solid var(--fact)}
+.paste:focus{outline:2px solid var(--focus);outline-offset:2px}
+.paste-target:focus-within .paste-label{color:var(--ink)}
+.paste-help{margin:0}
+.paste[readonly]{cursor:pointer}
+.tutorial-transfer{display:grid;gap:8px;padding:10px;border:1px solid var(--rule);border-radius:10px;background:var(--sheet)}
+.tutorial-transfer-head{display:flex;align-items:center;gap:8px;justify-content:space-between;font-size:14px}
+.tutorial-transfer-head .btn{min-height:0;padding:4px 6px}
+.tutorial-transfer-art{display:block;width:100%;height:auto;background:var(--pool);border-radius:7px}
+.tutorial-transfer .hint{margin:0}
+.tutorial-json-file{transform:translateX(360px)}
+.tutorial-imported{opacity:1}
+.tutorial-transfer-art.play .tutorial-json-file{animation:tutorial-file-move 5.8s ease-in-out both}
+.tutorial-transfer-art.play .tutorial-imported{animation:tutorial-file-done 5.8s linear both}
+@keyframes tutorial-file-move{0%,16%{transform:translateX(0)}38%,55%{transform:translateX(180px)}83%,100%{transform:translateX(360px)}}
+@keyframes tutorial-file-done{0%,82%{opacity:0}90%,100%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.tutorial-transfer-art.play .tutorial-json-file,.tutorial-transfer-art.play .tutorial-imported{animation:none}}
 .relay .links{display:flex;flex-wrap:wrap;gap:0 16px}
 .more>summary{font:500 13.5px/1.3 var(--sans);color:var(--ink-soft);padding:6px 0}
 .trouble{display:grid;gap:11px;margin-bottom:2px}
@@ -515,9 +534,54 @@ body.dropping::after{content:"Drop a reply, a saved session, a course, or lesson
             <p id="troubleText"></p>
             <div class="row"><button class="btn" type="button" id="btnFix">Copy a correction</button><button class="btn" type="button" id="btnAnyway">Use it anyway</button></div>
           </div>
+          <div class="paste-target" id="pasteTarget" hidden>
+            <label class="paste-label" for="pasteBox" id="pasteLabel">Waiting for AI reply</label>
+            <textarea class="paste" id="pasteBox" spellcheck="false" aria-describedby="pasteHelp" title="Click here and paste the complete AI reply. AutoDidact reads it automatically."></textarea>
+            <p class="hint paste-help" id="pasteHelp">The lesson opens automatically when your reply is pasted. No submit button is needed.</p>
+          </div>
+          <section class="tutorial-transfer" id="tutorialTransfer" hidden aria-label="How to import a downloaded JSON reply">
+            <div class="tutorial-transfer-head"><b>Bring the reply back to AutoDidact</b><button class="btn quiet" type="button" id="btnReplayTransfer">Replay</button></div>
+            <svg class="tutorial-transfer-art" id="transferArt" viewBox="0 0 540 178" role="img" aria-labelledby="transferTitle transferDesc">
+              <title id="transferTitle">Download the AI reply, find it in Downloads, and drag the JSON into AutoDidact.</title>
+              <desc id="transferDesc">An illustrated JSON file moves from the AI chat to the Downloads folder, then into the AutoDidact reply box. Opening the downloaded JSON is another option.</desc>
+              <g stroke="var(--pool-rule)" fill="var(--pool-deep)" stroke-width="1.4">
+                <rect x="8" y="7" width="164" height="164" rx="10"/>
+                <rect x="188" y="7" width="164" height="164" rx="10"/>
+                <rect x="368" y="7" width="164" height="164" rx="10"/>
+              </g>
+              <g fill="var(--pool-ink)" font-size="16" font-weight="700" text-anchor="middle">
+                <text x="90" y="31">AI chat</text><text x="270" y="31">Downloads</text><text x="450" y="31">AutoDidact</text>
+              </g>
+              <rect x="19" y="43" width="142" height="48" rx="6" fill="#1d3448" stroke="var(--pool-rule)"/>
+              <g stroke="var(--pool-muted)" stroke-width="2.4" stroke-linecap="round">
+                <path d="M31 53h94M31 61h66"/>
+              </g>
+              <rect x="26" y="70" width="128" height="26" rx="5" fill="#315f91"/>
+              <path d="M40 76v10m-4-4 4 4 4-4m-8 7h8" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <text x="98" y="87" fill="white" font-size="13" font-weight="650" text-anchor="middle">Download JSON</text>
+              <path d="M213 63h42l11 12h61v63H213z" fill="#93683a" stroke="var(--pool-shape)" stroke-width="1.8" stroke-linejoin="round"/>
+              <path d="M207 93h126l-8 46H215z" fill="#d4a060" stroke="#f2c78c" stroke-width="1.8" stroke-linejoin="round"/>
+              <rect x="379" y="48" width="142" height="99" rx="7" fill="#172d42" stroke="var(--pool-fact)" stroke-width="1.8" stroke-dasharray="5 3"/>
+              <text x="450" y="68" text-anchor="middle" font-size="13.5" fill="var(--pool-fact)" font-weight="650">Waiting for reply</text>
+              <text x="450" y="84" font-size="12" fill="var(--pool-muted)" text-anchor="middle">Drop JSON here</text>
+              <g fill="none" stroke="var(--pool-fact)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M174 88h11m-5-5 5 5-5 5"/><path d="M354 88h11m-5-5 5 5-5 5"/>
+              </g>
+              <g fill="var(--pool-muted)" font-size="12" text-anchor="middle">
+                <text x="90" y="157">Save the reply</text><text x="270" y="157">Find the file</text>
+              </g>
+              <g class="tutorial-json-file">
+                <rect x="41" y="106" width="98" height="32" rx="6" fill="#e9eee6" stroke="#86b0ee" stroke-width="1.8"/>
+                <path d="M50 113h11l6 6v12H50z" fill="#315f91"/><path d="M61 113v6h6" fill="none" stroke="#e9eee6" stroke-width="1.2"/>
+                <text x="103" y="126" fill="#13202b" font-size="14" font-weight="700" text-anchor="middle">.json</text>
+              </g>
+              <text class="tutorial-imported" x="450" y="159" text-anchor="middle" fill="var(--pool-good)" font-weight="700" font-size="12.5">✓ Imported!</text>
+            </svg>
+            <p class="hint">Download the JSON, open your Downloads folder, and drag the file onto AutoDidact. Or choose <b>Open downloaded JSON</b> and select the file. You can also open the JSON in a text editor, copy all its contents, and paste them into the reply box.</p>
+          </section>
           <button class="btn primary big wide" type="button" id="btnMain"></button>
-          <textarea class="paste" id="pasteBox" spellcheck="false" aria-label="Paste the reply here"></textarea>
           <div class="links">
+            <button class="btn" type="button" id="btnReplyFile">Open downloaded JSON</button>
             <button class="btn quiet" type="button" id="btnCopyAgain">Copy the prompt again</button>
             <button class="btn quiet" type="button" id="btnSketchAgain">Copy the drawing again</button>
           </div>
@@ -526,7 +590,6 @@ body.dropping::after{content:"Drop a reply, a saved session, a course, or lesson
             <div class="links">
               <button class="btn quiet" type="button" id="btnAsPicture">Send the drawing as a picture</button>
               <button class="btn quiet" type="button" id="btnSketchFile">Save the drawing as a file</button>
-              <button class="btn quiet" type="button" id="btnReplyFile">Open a reply file</button>
               <button class="btn quiet" type="button" id="btnCopyFull">New chat? Copy full instructions</button>
               <button class="btn quiet" type="button" id="btnShow" aria-expanded="false">Show the prompt</button>
             </div>
@@ -605,7 +668,7 @@ body.dropping::after{content:"Drop a reply, a saved session, a course, or lesson
 /* ================= a clean start ================= */
 // The browser's own Save Page As keeps a snapshot: the old lesson stays in the markup, and every model points at a side folder
 // that isn't there once the file is moved or put on a website. So a page that has already been drawn on starts again from clean markup.
-const CLEAN = "<div class=\"app\">\n  <header class=\"masthead\">\n    <div>\n      <h1 class=\"brand\"><span id=\"brandMark\"><\/span>AutoDidact<\/h1>\n      <p class=\"topic-line\" id=\"topicLine\" hidden><\/p>\n    <\/div>\n    <div class=\"controls\" role=\"toolbar\" aria-label=\"Session\">\n      <span class=\"save-chip\" id=\"saveChip\" role=\"status\"><\/span>\n      <button class=\"btn voice\" type=\"button\" id=\"btnVoice\" aria-pressed=\"true\"><svg viewBox=\"0 0 20 20\" width=\"18\" height=\"18\" aria-hidden=\"true\"><path d=\"M3 7.6h3L10.4 4v12L6 12.4H3z\" fill=\"currentColor\"/><path class=\"on\" d=\"M13 7.2c1.5 1.6 1.5 4 0 5.6M15.3 5c2.7 2.9 2.7 7.1 0 10\"/><path class=\"off\" d=\"M13.2 7.6l4.6 4.8M17.8 7.6l-4.6 4.8\"/><\/svg>Voice<\/button>\n      <button class=\"btn\" type=\"button\" id=\"btnTutorial\">Tutorial<\/button>\n      <button class=\"btn\" type=\"button\" id=\"btnTranscript\">Transcript<\/button>\n      <button class=\"btn\" type=\"button\" id=\"btnUndo\">Undo<\/button>\n      <button class=\"btn\" type=\"button\" id=\"btnFinish\" title=\"Stop here and get your certificate\">Finish<\/button>\n      <button class=\"btn\" type=\"button\" id=\"btnNew\">New session<\/button>\n      <button class=\"btn\" type=\"button\" id=\"btnSettings\">Settings<\/button>\n    <\/div>\n  <\/header>\n\n  <div class=\"banner\" id=\"banner\" role=\"region\" aria-label=\"Notice\" hidden>\n    <p id=\"bannerText\"><\/p>\n    <div class=\"row\"><button class=\"btn\" type=\"button\" id=\"bannerMain\"><\/button><button class=\"btn\" type=\"button\" id=\"bannerAlt\"><\/button><\/div>\n  <\/div>\n\n  <main class=\"setup-page\" id=\"setupPage\">\n    <form class=\"card setup\" id=\"setupForm\" novalidate>\n      <h2>What do you want to learn?<\/h2>\n      <section class=\"tutor-picker\" aria-labelledby=\"tutorHeading\">\n        <h3 id=\"tutorHeading\">Choose your AI tutor<\/h3>\n        <p class=\"hint\">Use the highest-capability model available to you in the AI service you choose. Prefer Thinking or Reasoning mode when available.<\/p>\n        <div class=\"row\" id=\"tutorOptions\" role=\"group\" aria-label=\"AI tutor choices\">\n          <button class=\"btn tutor-option\" type=\"button\" data-tutor=\"ChatGPT\" aria-pressed=\"false\">ChatGPT / GPT<\/button>\n          <button class=\"btn tutor-option\" type=\"button\" data-tutor=\"Copilot\" aria-pressed=\"false\">Copilot<\/button>\n          <button class=\"btn tutor-option\" type=\"button\" data-tutor=\"Claude\" aria-pressed=\"false\">Claude<\/button>\n          <button class=\"btn tutor-option\" type=\"button\" data-tutor=\"Gemini\" aria-pressed=\"false\">Gemini<\/button>\n          <button class=\"btn tutor-option\" type=\"button\" data-tutor=\"Grok\" aria-pressed=\"false\">Grok<\/button>\n          <button class=\"btn tutor-option\" type=\"button\" data-tutor=\"Perplexity\" aria-pressed=\"false\">Perplexity<\/button>\n          <button class=\"btn tutor-option\" type=\"button\" data-tutor=\"DeepSeek\" aria-pressed=\"false\">DeepSeek<\/button>\n        <\/div>\n        <label class=\"field\">Selected AI (or type another)<input id=\"inTutor\" maxlength=\"24\" autocomplete=\"off\" list=\"aiList\"><\/label>\n      <\/section>\n      <label class=\"field lead\">Topic<input id=\"inTopic\" maxlength=\"200\" autocomplete=\"off\" placeholder=\"Guideline-directed therapy for heart failure\"><\/label>\n      <label class=\"field\">Goal (optional)<input id=\"inGoal\" maxlength=\"300\" autocomplete=\"off\" placeholder=\"Explain it at board level, or to a patient\"><\/label>\n      <div class=\"duo\">\n        <label class=\"field\">Difficulty<select id=\"inLevel\"><option>Easy<\/option><option selected>Medium<\/option><option>Challenging<\/option><\/select><\/label>\n        <label class=\"field\">Name for your certificate<input id=\"inName\" maxlength=\"60\" autocomplete=\"name\"><\/label>\n      <\/div>\n      <p class=\"hint\" id=\"levelNote\" aria-live=\"polite\"><\/p>\n      <datalist id=\"aiList\"><option>ChatGPT<\/option><option>Copilot<\/option><option>Claude<\/option><option>Gemini<\/option><option>Grok<\/option><option>Perplexity<\/option><option>DeepSeek<\/option><\/datalist>\n      <section class=\"set-part\">\n        <h3>Formal lessons<\/h3>\n        <p class=\"hint\">Add a lecture, a slide deck or a handout. Each one gets its own stop on the roadmap and is shown as written, with models and questions built around it.<\/p>\n        <ul class=\"formal-list\" id=\"formalList\"><\/ul>\n        <div><button class=\"btn\" type=\"button\" id=\"btnFormal\">Add a formal lesson<\/button><\/div>\n      <\/section>\n      <details class=\"set-part\" id=\"faculty\">\n        <summary>Faculty and institutional material<\/summary>\n        <p class=\"hint\">This goes into the prompts and into saved files. Leave out patient identifiers.<\/p>\n        <div id=\"briefFields\"><\/div>\n      <\/details>\n      <div class=\"row set-part\" style=\"display:flex\">\n        <button class=\"btn primary big\" type=\"submit\">Start<\/button>\n        <span class=\"spacer\"><\/span>\n        <button class=\"btn\" type=\"button\" id=\"btnOpen\">Open a course or session<\/button>\n        <button class=\"btn\" type=\"button\" id=\"btnSaveCourse\" title=\"Saves the topic, goal, formal lessons and faculty material for someone else to start from\">Save as a course<\/button>\n      <\/div>\n      <p class=\"turn-note\" id=\"setupNote\" role=\"status\" hidden><\/p>\n    <\/form>\n    <aside class=\"side\">\n      <section class=\"card demo\" aria-label=\"A model from the tutorial\">\n        <iframe id=\"demoFrame\" title=\"A beating heart, from the tutorial\" sandbox=\"allow-scripts\"><\/iframe>\n        <div class=\"demo-foot\"><span>Why a fuller heart beats harder, from the tutorial<\/span><button class=\"btn\" type=\"button\" id=\"btnTutorial2\">Try the tutorial<\/button><\/div>\n      <\/section>\n      <section class=\"card how\">\n        <h3>How a session runs<\/h3>\n        <ol id=\"howList\"><\/ol>\n      <\/section>\n    <\/aside>\n  <\/main>\n\n  <main class=\"session\" id=\"sessionPage\" hidden>\n    <div class=\"main\">\n      <section class=\"card stage\" id=\"stage\" aria-label=\"The large model and the roadmap\">\n        <div class=\"stage-head\">\n          <div class=\"tabs\" role=\"tablist\" aria-label=\"View\">\n            <button type=\"button\" role=\"tab\" id=\"tabModel\" aria-selected=\"true\">Model<\/button>\n            <button type=\"button\" role=\"tab\" id=\"tabMap\" aria-selected=\"false\">Roadmap<\/button>\n          <\/div>\n          <span class=\"tally\" id=\"tally\"><\/span>\n          <button class=\"pool-btn\" type=\"button\" id=\"btnFull\" data-full>Full screen<\/button>\n        <\/div>\n        <div class=\"stage-view\" id=\"stageView\">\n          <iframe id=\"bigFrame\" title=\"The large model of the subject\" sandbox=\"allow-scripts allow-forms\" hidden><\/iframe>\n          <div class=\"stage-wait\" id=\"stageWait\"><span id=\"waitMark\"><\/span><p id=\"waitText\"><\/p><\/div>\n        <\/div>\n        <div class=\"stage-foot\"><p id=\"stageNote\"><\/p><button class=\"pool-btn\" type=\"button\" id=\"btnNewModel\">Ask for a new model<\/button><\/div>\n      <\/section>\n      <section class=\"card feedback\" id=\"feedback\" hidden aria-label=\"How you did\"><div id=\"feedbackIn\"><\/div><\/section>\n      <article class=\"card lesson\" id=\"lesson\" hidden aria-labelledby=\"lessonTitle\"><div class=\"lesson-in\" id=\"lessonIn\"><\/div><\/article>\n      <section class=\"card turn\" id=\"turn\" hidden aria-labelledby=\"turnTitle\">\n        <div class=\"turn-in\">\n          <h2 id=\"turnTitle\">Your turn<\/h2>\n          <div class=\"ask\">\n            <label for=\"inQ\" id=\"askQ\"><\/label>\n            <figure class=\"fig pad\" id=\"padBox\" hidden>\n              <iframe class=\"fig-frame\" id=\"padFrame\" title=\"Answer pad\" sandbox=\"allow-scripts allow-forms\"><\/iframe>\n              <figcaption><span id=\"padTitle\"><\/span><button class=\"pool-btn\" type=\"button\" data-full>Full screen<\/button><\/figcaption>\n              <p class=\"pad-said\" id=\"padSaid\" hidden><\/p>\n              <p class=\"fig-note\" id=\"padNote\" hidden><\/p>\n            <\/figure>\n            <textarea id=\"inQ\" maxlength=\"5000\"><\/textarea>\n          <\/div>\n          <div class=\"board-row\"><button class=\"btn\" type=\"button\" id=\"btnBoard\" aria-controls=\"board\"><\/button><span class=\"hint\" id=\"boardHint\"><\/span><\/div>\n          <div class=\"board\" id=\"board\" role=\"group\" aria-label=\"Chalkboard\" hidden>\n            <div class=\"slate\" id=\"slate\">\n              <canvas id=\"chalkBase\" aria-hidden=\"true\"><\/canvas>\n              <canvas id=\"chalkTop\" tabindex=\"0\" role=\"img\" aria-label=\"Your chalkboard\"><\/canvas>\n              <p id=\"slateHint\">Draw here with a finger, a pen or the mouse<\/p>\n            <\/div>\n            <div class=\"ledge\">\n              <div class=\"sticks\" role=\"group\" aria-label=\"Chalk\"><\/div>\n              <div class=\"board-tools\">\n                <button type=\"button\" id=\"bThick\">Thick<\/button>\n                <button type=\"button\" id=\"bGrid\">Graph paper<\/button>\n                <button type=\"button\" id=\"bUndo\">Undo stroke<\/button>\n                <button type=\"button\" id=\"bWipe\">Wipe clean<\/button>\n                <button type=\"button\" data-full>Full screen<\/button>\n              <\/div>\n            <\/div>\n          <\/div>\n          <div class=\"ask\"><label for=\"inT\" id=\"askT\"><\/label><textarea id=\"inT\" maxlength=\"5000\"><\/textarea><\/div>\n          <p class=\"turn-note\" id=\"turnNote\" role=\"status\" hidden><\/p>\n          <div class=\"row\">\n            <button class=\"btn primary big\" type=\"button\" id=\"btnSend\">Send for grading<\/button>\n            <button class=\"btn quiet\" type=\"button\" id=\"btnSkip\"><\/button>\n            <span class=\"spacer\"><\/span>\n            <label class=\"check\"><input type=\"checkbox\" id=\"inCover\"> Cover the lesson while I write<\/label>\n          <\/div>\n        <\/div>\n      <\/section>\n      <section class=\"card turn\" id=\"answered\" hidden aria-label=\"Your answers\"><div class=\"turn-in\" id=\"answeredIn\"><\/div><\/section>\n    <\/div>\n\n    <aside class=\"card desk\" id=\"desk\" aria-label=\"Your next step\">\n      <section>\n        <h2 id=\"deskTitle\" aria-live=\"polite\"><\/h2>\n        <p class=\"sub\" id=\"deskSub\"><\/p>\n        <div class=\"relay\" id=\"relay\">\n          <div id=\"relayText\" role=\"status\"><\/div>\n          <div class=\"trouble\" id=\"trouble\" hidden>\n            <p class=\"band\" id=\"troubleHead\"><\/p>\n            <p id=\"troubleText\"><\/p>\n            <div class=\"row\"><button class=\"btn\" type=\"button\" id=\"btnFix\">Copy a correction<\/button><button class=\"btn\" type=\"button\" id=\"btnAnyway\">Use it anyway<\/button><\/div>\n          <\/div>\n          <button class=\"btn primary big wide\" type=\"button\" id=\"btnMain\"><\/button>\n          <textarea class=\"paste\" id=\"pasteBox\" spellcheck=\"false\" aria-label=\"Paste the reply here\"><\/textarea>\n          <div class=\"links\">\n            <button class=\"btn quiet\" type=\"button\" id=\"btnCopyAgain\">Copy the prompt again<\/button>\n            <button class=\"btn quiet\" type=\"button\" id=\"btnSketchAgain\">Copy the drawing again<\/button>\n          <\/div>\n          <details class=\"more\" id=\"moreWays\">\n            <summary>Other ways<\/summary>\n            <div class=\"links\">\n              <button class=\"btn quiet\" type=\"button\" id=\"btnAsPicture\">Send the drawing as a picture<\/button>\n              <button class=\"btn quiet\" type=\"button\" id=\"btnSketchFile\">Save the drawing as a file<\/button>\n              <button class=\"btn quiet\" type=\"button\" id=\"btnReplyFile\">Open a reply file<\/button>\n              <button class=\"btn quiet\" type=\"button\" id=\"btnCopyFull\">New chat? Copy full instructions<\/button>\n              <button class=\"btn quiet\" type=\"button\" id=\"btnShow\" aria-expanded=\"false\">Show the prompt<\/button>\n            <\/div>\n          <\/details>\n          <textarea class=\"prompt-box\" id=\"promptBox\" readonly hidden aria-label=\"The prompt\"><\/textarea>\n        <\/div>\n        <div class=\"row\" id=\"doneRow\" style=\"margin-top:12px\" hidden><button class=\"btn primary big wide\" type=\"button\" id=\"btnCert\">See your certificate<\/button><\/div>\n      <\/section>\n      <section id=\"nextPart\">\n        <p class=\"next-line\" id=\"nextLine\"><\/p>\n        <div class=\"choices\" id=\"choices\"><\/div>\n      <\/section>\n      <section id=\"lessonsPart\">\n        <h3>Lessons<\/h3>\n        <ol class=\"lessons\" id=\"lessonList\"><\/ol>\n        <button class=\"btn quiet\" type=\"button\" id=\"btnFormal2\">Add a formal lesson<\/button>\n      <\/section>\n    <\/aside>\n  <\/main>\n<\/div>\n\n<dialog id=\"dlgFormal\" aria-labelledby=\"fHead\"><form class=\"stack\" id=\"formalForm\" novalidate>\n  <h2 id=\"fHead\">Add a formal lesson<\/h2>\n  <p class=\"hint\">Paste the lesson, or open a PowerPoint, Word, text or web page file. Leave out patient identifiers.<\/p>\n  <div class=\"row\"><button class=\"btn\" type=\"button\" id=\"fOpen\">Open a file<\/button><span class=\"hint\" id=\"fNote\" role=\"status\"><\/span><\/div>\n  <label class=\"field\">Title<input id=\"fTitle\" maxlength=\"120\" autocomplete=\"off\"><\/label>\n  <label class=\"field\">Given by (optional)<input id=\"fBy\" maxlength=\"80\" autocomplete=\"off\"><\/label>\n  <label class=\"field\">The lesson<textarea id=\"fText\" rows=\"11\"><\/textarea><\/label>\n  <fieldset id=\"fWhen\"><label class=\"check\"><input type=\"radio\" name=\"when\" value=\"next\" checked> Teach it next<\/label><label class=\"check\"><input type=\"radio\" name=\"when\" value=\"last\"> Teach it last<\/label><\/fieldset>\n  <div class=\"row\"><button class=\"btn primary\" type=\"submit\" id=\"fSave\">Add it<\/button><button class=\"btn\" type=\"button\" id=\"fCancel\">Cancel<\/button><\/div>\n<\/form><\/dialog>\n\n<dialog id=\"dlgSettings\" aria-labelledby=\"sHead\"><form class=\"stack\" id=\"settingsForm\" novalidate>\n  <h2 id=\"sHead\">Settings<\/h2>\n  <div class=\"trio\">\n    <label class=\"field\">Your AI<input id=\"sTutor\" maxlength=\"24\" list=\"aiList\" autocomplete=\"off\"><\/label>\n    <label class=\"field\">Name for your certificate<input id=\"sName\" maxlength=\"60\"><\/label>\n    <label class=\"field\">Longest lesson, in words<input id=\"sWords\" type=\"number\" min=\"60\" max=\"800\" inputmode=\"numeric\"><\/label>\n    <label class=\"field\">Fewest concepts<input id=\"sMin\" type=\"number\" min=\"2\" max=\"20\" inputmode=\"numeric\"><\/label>\n    <label class=\"field\">Most concepts<input id=\"sMax\" type=\"number\" min=\"2\" max=\"20\" inputmode=\"numeric\"><\/label>\n  <\/div>\n  <label class=\"field\">Teaching style (optional)<textarea id=\"sStyle\" rows=\"2\" maxlength=\"600\" placeholder=\"Left blank, it teaches its own way.\"><\/textarea><\/label>\n  <label class=\"check\"><input type=\"checkbox\" id=\"sFull\"> Send the full instructions with every prompt<\/label>\n  <label class=\"check\"><input type=\"checkbox\" id=\"sPictures\"> Send drawings as pictures, which takes a second paste<\/label>\n  <p class=\"hint\" id=\"sSaved\"><\/p>\n  <div class=\"row\"><button class=\"btn\" type=\"button\" id=\"sExport\">Save this session to a file<\/button><button class=\"btn\" type=\"button\" id=\"sImport\">Open a file<\/button><button class=\"btn quiet\" type=\"button\" id=\"sWipe\">Clear everything saved here<\/button><\/div>\n  <div class=\"row\"><button class=\"btn primary\" type=\"submit\">Save settings<\/button><button class=\"btn\" type=\"button\" id=\"sCancel\">Cancel<\/button><\/div>\n<\/form><\/dialog>\n\n<dialog id=\"dlgReport\" aria-labelledby=\"rHead\"><div class=\"stack\" style=\"margin:0\">\n  <h2 id=\"rHead\">Transcript<\/h2>\n  <p class=\"hint\">Check it for anything sensitive before you share it. Nothing is sent from here.<\/p>\n  <pre id=\"reportText\" tabindex=\"0\"><\/pre>\n  <label class=\"field\">Faculty decision, corrections and reviewer name<textarea id=\"remarks\" rows=\"2\"><\/textarea><\/label>\n  <div class=\"row\"><button class=\"btn primary\" type=\"button\" id=\"rHtml\">Save the transcript<\/button><button class=\"btn\" type=\"button\" id=\"rGuide\">Save a study guide<\/button><button class=\"btn\" type=\"button\" id=\"rJson\">Save as JSON<\/button><span class=\"spacer\"><\/span><button class=\"btn\" type=\"button\" id=\"rClose\">Close<\/button><\/div>\n<\/div><\/dialog>\n\n<dialog id=\"dlgCert\" aria-label=\"AutoDidact certificate\">\n  <div class=\"cert\" id=\"certView\"><\/div>\n  <div class=\"row\" style=\"align-items:end\">\n    <label class=\"field\">Name on the certificate<input id=\"cName\" maxlength=\"60\" autocomplete=\"name\"><\/label>\n    <button class=\"btn primary big\" type=\"button\" id=\"cPdf\">Save as PDF<\/button>\n    <button class=\"btn big\" type=\"button\" id=\"cPng\">Save as image<\/button>\n    <button class=\"btn big\" type=\"button\" id=\"cClose\">Close<\/button>\n  <\/div>\n<\/dialog>\n\n<div id=\"toast\" role=\"status\" hidden><\/div>\n<div id=\"flash\" aria-hidden=\"true\" hidden><\/div>\n<input type=\"file\" id=\"fileAny\" accept=\".json,.txt,.md,.html,.htm,.docx,.pptx\" hidden>\n<input type=\"file\" id=\"fileFormal\" accept=\".pptx,.docx,.txt,.md,.html,.htm\" hidden>";
+const CLEAN = "<div class=\"app\">\n  <header class=\"masthead\">\n    <div>\n      <h1 class=\"brand\"><span id=\"brandMark\"><\/span>AutoDidact<\/h1>\n      <p class=\"topic-line\" id=\"topicLine\" hidden><\/p>\n    <\/div>\n    <div class=\"controls\" role=\"toolbar\" aria-label=\"Session\">\n      <span class=\"save-chip\" id=\"saveChip\" role=\"status\"><\/span>\n      <button class=\"btn voice\" type=\"button\" id=\"btnVoice\" aria-pressed=\"true\"><svg viewBox=\"0 0 20 20\" width=\"18\" height=\"18\" aria-hidden=\"true\"><path d=\"M3 7.6h3L10.4 4v12L6 12.4H3z\" fill=\"currentColor\"/><path class=\"on\" d=\"M13 7.2c1.5 1.6 1.5 4 0 5.6M15.3 5c2.7 2.9 2.7 7.1 0 10\"/><path class=\"off\" d=\"M13.2 7.6l4.6 4.8M17.8 7.6l-4.6 4.8\"/><\/svg>Voice<\/button>\n      <button class=\"btn\" type=\"button\" id=\"btnTutorial\">Tutorial<\/button>\n      <button class=\"btn\" type=\"button\" id=\"btnTranscript\">Transcript<\/button>\n      <button class=\"btn\" type=\"button\" id=\"btnUndo\">Undo<\/button>\n      <button class=\"btn\" type=\"button\" id=\"btnFinish\" title=\"Stop here and get your certificate\">Finish<\/button>\n      <button class=\"btn\" type=\"button\" id=\"btnNew\">New session<\/button>\n      <button class=\"btn\" type=\"button\" id=\"btnSettings\">Settings<\/button>\n    <\/div>\n  <\/header>\n\n  <div class=\"banner\" id=\"banner\" role=\"region\" aria-label=\"Notice\" hidden>\n    <p id=\"bannerText\"><\/p>\n    <div class=\"row\"><button class=\"btn\" type=\"button\" id=\"bannerMain\"><\/button><button class=\"btn\" type=\"button\" id=\"bannerAlt\"><\/button><\/div>\n  <\/div>\n\n  <main class=\"setup-page\" id=\"setupPage\">\n    <form class=\"card setup\" id=\"setupForm\" novalidate>\n      <h2>What do you want to learn?<\/h2>\n      <section class=\"tutor-picker\" aria-labelledby=\"tutorHeading\">\n        <h3 id=\"tutorHeading\">Choose your AI tutor<\/h3>\n        <p class=\"hint\">Use the highest-capability model available to you in the AI service you choose. Prefer Thinking or Reasoning mode when available.<\/p>\n        <div class=\"row\" id=\"tutorOptions\" role=\"group\" aria-label=\"AI tutor choices\">\n          <button class=\"btn tutor-option\" type=\"button\" data-tutor=\"ChatGPT\" aria-pressed=\"false\">ChatGPT / GPT<\/button>\n          <button class=\"btn tutor-option\" type=\"button\" data-tutor=\"Copilot\" aria-pressed=\"false\">Copilot<\/button>\n          <button class=\"btn tutor-option\" type=\"button\" data-tutor=\"Claude\" aria-pressed=\"false\">Claude<\/button>\n          <button class=\"btn tutor-option\" type=\"button\" data-tutor=\"Gemini\" aria-pressed=\"false\">Gemini<\/button>\n          <button class=\"btn tutor-option\" type=\"button\" data-tutor=\"Grok\" aria-pressed=\"false\">Grok<\/button>\n          <button class=\"btn tutor-option\" type=\"button\" data-tutor=\"Perplexity\" aria-pressed=\"false\">Perplexity<\/button>\n          <button class=\"btn tutor-option\" type=\"button\" data-tutor=\"DeepSeek\" aria-pressed=\"false\">DeepSeek<\/button>\n        <\/div>\n        <label class=\"field\">Selected AI (or type another)<input id=\"inTutor\" maxlength=\"24\" autocomplete=\"off\" list=\"aiList\"><\/label>\n      <\/section>\n      <label class=\"field lead\">Topic<input id=\"inTopic\" maxlength=\"200\" autocomplete=\"off\" placeholder=\"Guideline-directed therapy for heart failure\"><\/label>\n      <label class=\"field\">Goal (optional)<input id=\"inGoal\" maxlength=\"300\" autocomplete=\"off\" placeholder=\"Explain it at board level, or to a patient\"><\/label>\n      <div class=\"duo\">\n        <label class=\"field\">Difficulty<select id=\"inLevel\"><option>Easy<\/option><option selected>Medium<\/option><option>Challenging<\/option><\/select><\/label>\n        <label class=\"field\">Name for your certificate<input id=\"inName\" maxlength=\"60\" autocomplete=\"name\"><\/label>\n      <\/div>\n      <p class=\"hint\" id=\"levelNote\" aria-live=\"polite\"><\/p>\n      <datalist id=\"aiList\"><option>ChatGPT<\/option><option>Copilot<\/option><option>Claude<\/option><option>Gemini<\/option><option>Grok<\/option><option>Perplexity<\/option><option>DeepSeek<\/option><\/datalist>\n      <section class=\"set-part\">\n        <h3>Formal lessons<\/h3>\n        <p class=\"hint\">Add a lecture, a slide deck or a handout. Each one gets its own stop on the roadmap and is shown as written, with models and questions built around it.<\/p>\n        <ul class=\"formal-list\" id=\"formalList\"><\/ul>\n        <div><button class=\"btn\" type=\"button\" id=\"btnFormal\">Add a formal lesson<\/button><\/div>\n      <\/section>\n      <details class=\"set-part\" id=\"faculty\">\n        <summary>Faculty and institutional material<\/summary>\n        <p class=\"hint\">This goes into the prompts and into saved files. Leave out patient identifiers.<\/p>\n        <div id=\"briefFields\"><\/div>\n      <\/details>\n      <div class=\"row set-part\" style=\"display:flex\">\n        <button class=\"btn primary big\" type=\"submit\">Start<\/button>\n        <span class=\"spacer\"><\/span>\n        <button class=\"btn\" type=\"button\" id=\"btnOpen\">Open a course or session<\/button>\n        <button class=\"btn\" type=\"button\" id=\"btnSaveCourse\" title=\"Saves the topic, goal, formal lessons and faculty material for someone else to start from\">Save as a course<\/button>\n      <\/div>\n      <p class=\"turn-note\" id=\"setupNote\" role=\"status\" hidden><\/p>\n    <\/form>\n    <aside class=\"side\">\n      <section class=\"card demo\" aria-label=\"A model from the tutorial\">\n        <iframe id=\"demoFrame\" title=\"A beating heart, from the tutorial\" sandbox=\"allow-scripts\"><\/iframe>\n        <div class=\"demo-foot\"><span>Why a fuller heart beats harder, from the tutorial<\/span><button class=\"btn\" type=\"button\" id=\"btnTutorial2\">Try the tutorial<\/button><\/div>\n      <\/section>\n      <section class=\"card how\">\n        <h3>How a session runs<\/h3>\n        <ol id=\"howList\"><\/ol>\n      <\/section>\n    <\/aside>\n  <\/main>\n\n  <main class=\"session\" id=\"sessionPage\" hidden>\n    <div class=\"main\">\n      <section class=\"card stage\" id=\"stage\" aria-label=\"The large model and the roadmap\">\n        <div class=\"stage-head\">\n          <div class=\"tabs\" role=\"tablist\" aria-label=\"View\">\n            <button type=\"button\" role=\"tab\" id=\"tabModel\" aria-selected=\"true\">Model<\/button>\n            <button type=\"button\" role=\"tab\" id=\"tabMap\" aria-selected=\"false\">Roadmap<\/button>\n          <\/div>\n          <span class=\"tally\" id=\"tally\"><\/span>\n          <button class=\"pool-btn\" type=\"button\" id=\"btnFull\" data-full>Full screen<\/button>\n        <\/div>\n        <div class=\"stage-view\" id=\"stageView\">\n          <iframe id=\"bigFrame\" title=\"The large model of the subject\" sandbox=\"allow-scripts allow-forms\" hidden><\/iframe>\n          <div class=\"stage-wait\" id=\"stageWait\"><span id=\"waitMark\"><\/span><p id=\"waitText\"><\/p><\/div>\n        <\/div>\n        <div class=\"stage-foot\"><p id=\"stageNote\"><\/p><button class=\"pool-btn\" type=\"button\" id=\"btnNewModel\">Ask for a new model<\/button><\/div>\n      <\/section>\n      <section class=\"card feedback\" id=\"feedback\" hidden aria-label=\"How you did\"><div id=\"feedbackIn\"><\/div><\/section>\n      <article class=\"card lesson\" id=\"lesson\" hidden aria-labelledby=\"lessonTitle\"><div class=\"lesson-in\" id=\"lessonIn\"><\/div><\/article>\n      <section class=\"card turn\" id=\"turn\" hidden aria-labelledby=\"turnTitle\">\n        <div class=\"turn-in\">\n          <h2 id=\"turnTitle\">Your turn<\/h2>\n          <div class=\"ask\">\n            <label for=\"inQ\" id=\"askQ\"><\/label>\n            <figure class=\"fig pad\" id=\"padBox\" hidden>\n              <iframe class=\"fig-frame\" id=\"padFrame\" title=\"Answer pad\" sandbox=\"allow-scripts allow-forms\"><\/iframe>\n              <figcaption><span id=\"padTitle\"><\/span><button class=\"pool-btn\" type=\"button\" data-full>Full screen<\/button><\/figcaption>\n              <p class=\"pad-said\" id=\"padSaid\" hidden><\/p>\n              <p class=\"fig-note\" id=\"padNote\" hidden><\/p>\n            <\/figure>\n            <textarea id=\"inQ\" maxlength=\"5000\"><\/textarea>\n          <\/div>\n          <div class=\"board-row\"><button class=\"btn\" type=\"button\" id=\"btnBoard\" aria-controls=\"board\"><\/button><span class=\"hint\" id=\"boardHint\"><\/span><\/div>\n          <div class=\"board\" id=\"board\" role=\"group\" aria-label=\"Chalkboard\" hidden>\n            <div class=\"slate\" id=\"slate\">\n              <canvas id=\"chalkBase\" aria-hidden=\"true\"><\/canvas>\n              <canvas id=\"chalkTop\" tabindex=\"0\" role=\"img\" aria-label=\"Your chalkboard\"><\/canvas>\n              <p id=\"slateHint\">Draw here with a finger, a pen or the mouse<\/p>\n            <\/div>\n            <div class=\"ledge\">\n              <div class=\"sticks\" role=\"group\" aria-label=\"Chalk\"><\/div>\n              <div class=\"board-tools\">\n                <button type=\"button\" id=\"bThick\">Thick<\/button>\n                <button type=\"button\" id=\"bGrid\">Graph paper<\/button>\n                <button type=\"button\" id=\"bUndo\">Undo stroke<\/button>\n                <button type=\"button\" id=\"bWipe\">Wipe clean<\/button>\n                <button type=\"button\" data-full>Full screen<\/button>\n              <\/div>\n            <\/div>\n          <\/div>\n          <div class=\"ask\"><label for=\"inT\" id=\"askT\"><\/label><textarea id=\"inT\" maxlength=\"5000\"><\/textarea><\/div>\n          <p class=\"turn-note\" id=\"turnNote\" role=\"status\" hidden><\/p>\n          <div class=\"row\">\n            <button class=\"btn primary big\" type=\"button\" id=\"btnSend\">Send for grading<\/button>\n            <button class=\"btn quiet\" type=\"button\" id=\"btnSkip\"><\/button>\n            <span class=\"spacer\"><\/span>\n            <label class=\"check\"><input type=\"checkbox\" id=\"inCover\"> Cover the lesson while I write<\/label>\n          <\/div>\n        <\/div>\n      <\/section>\n      <section class=\"card turn\" id=\"answered\" hidden aria-label=\"Your answers\"><div class=\"turn-in\" id=\"answeredIn\"><\/div><\/section>\n    <\/div>\n\n    <aside class=\"card desk\" id=\"desk\" aria-label=\"Your next step\">\n      <section>\n        <h2 id=\"deskTitle\" aria-live=\"polite\"><\/h2>\n        <p class=\"sub\" id=\"deskSub\"><\/p>\n        <div class=\"relay\" id=\"relay\">\n          <div id=\"relayText\" role=\"status\"><\/div>\n          <div class=\"trouble\" id=\"trouble\" hidden>\n            <p class=\"band\" id=\"troubleHead\"><\/p>\n            <p id=\"troubleText\"><\/p>\n            <div class=\"row\"><button class=\"btn\" type=\"button\" id=\"btnFix\">Copy a correction<\/button><button class=\"btn\" type=\"button\" id=\"btnAnyway\">Use it anyway<\/button><\/div>\n          <\/div>\n          <div class=\"paste-target\" id=\"pasteTarget\" hidden>\n            <label class=\"paste-label\" for=\"pasteBox\" id=\"pasteLabel\">Waiting for AI reply<\/label>\n            <textarea class=\"paste\" id=\"pasteBox\" spellcheck=\"false\" aria-describedby=\"pasteHelp\" title=\"Click here and paste the complete AI reply. AutoDidact reads it automatically.\"><\/textarea>\n            <p class=\"hint paste-help\" id=\"pasteHelp\">The lesson opens automatically when your reply is pasted. No submit button is needed.<\/p>\n          <\/div>\n          <section class=\"tutorial-transfer\" id=\"tutorialTransfer\" hidden aria-label=\"How to import a downloaded JSON reply\">\n            <div class=\"tutorial-transfer-head\"><b>Bring the reply back to AutoDidact<\/b><button class=\"btn quiet\" type=\"button\" id=\"btnReplayTransfer\">Replay<\/button><\/div>\n            <svg class=\"tutorial-transfer-art\" id=\"transferArt\" viewBox=\"0 0 540 178\" role=\"img\" aria-labelledby=\"transferTitle transferDesc\">\n              <title id=\"transferTitle\">Download the AI reply, find it in Downloads, and drag the JSON into AutoDidact.<\/title>\n              <desc id=\"transferDesc\">An illustrated JSON file moves from the AI chat to the Downloads folder, then into the AutoDidact reply box. Opening the downloaded JSON is another option.<\/desc>\n              <g stroke=\"var(--pool-rule)\" fill=\"var(--pool-deep)\" stroke-width=\"1.4\">\n                <rect x=\"8\" y=\"7\" width=\"164\" height=\"164\" rx=\"10\"/>\n                <rect x=\"188\" y=\"7\" width=\"164\" height=\"164\" rx=\"10\"/>\n                <rect x=\"368\" y=\"7\" width=\"164\" height=\"164\" rx=\"10\"/>\n              <\/g>\n              <g fill=\"var(--pool-ink)\" font-size=\"16\" font-weight=\"700\" text-anchor=\"middle\">\n                <text x=\"90\" y=\"31\">AI chat<\/text><text x=\"270\" y=\"31\">Downloads<\/text><text x=\"450\" y=\"31\">AutoDidact<\/text>\n              <\/g>\n              <rect x=\"19\" y=\"43\" width=\"142\" height=\"48\" rx=\"6\" fill=\"#1d3448\" stroke=\"var(--pool-rule)\"/>\n              <g stroke=\"var(--pool-muted)\" stroke-width=\"2.4\" stroke-linecap=\"round\">\n                <path d=\"M31 53h94M31 61h66\"/>\n              <\/g>\n              <rect x=\"26\" y=\"70\" width=\"128\" height=\"26\" rx=\"5\" fill=\"#315f91\"/>\n              <path d=\"M40 76v10m-4-4 4 4 4-4m-8 7h8\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n              <text x=\"98\" y=\"87\" fill=\"white\" font-size=\"13\" font-weight=\"650\" text-anchor=\"middle\">Download JSON<\/text>\n              <path d=\"M213 63h42l11 12h61v63H213z\" fill=\"#93683a\" stroke=\"var(--pool-shape)\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/>\n              <path d=\"M207 93h126l-8 46H215z\" fill=\"#d4a060\" stroke=\"#f2c78c\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/>\n              <rect x=\"379\" y=\"48\" width=\"142\" height=\"99\" rx=\"7\" fill=\"#172d42\" stroke=\"var(--pool-fact)\" stroke-width=\"1.8\" stroke-dasharray=\"5 3\"/>\n              <text x=\"450\" y=\"68\" text-anchor=\"middle\" font-size=\"13.5\" fill=\"var(--pool-fact)\" font-weight=\"650\">Waiting for reply<\/text>\n              <text x=\"450\" y=\"84\" font-size=\"12\" fill=\"var(--pool-muted)\" text-anchor=\"middle\">Drop JSON here<\/text>\n              <g fill=\"none\" stroke=\"var(--pool-fact)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n                <path d=\"M174 88h11m-5-5 5 5-5 5\"/><path d=\"M354 88h11m-5-5 5 5-5 5\"/>\n              <\/g>\n              <g fill=\"var(--pool-muted)\" font-size=\"12\" text-anchor=\"middle\">\n                <text x=\"90\" y=\"157\">Save the reply<\/text><text x=\"270\" y=\"157\">Find the file<\/text>\n              <\/g>\n              <g class=\"tutorial-json-file\">\n                <rect x=\"41\" y=\"106\" width=\"98\" height=\"32\" rx=\"6\" fill=\"#e9eee6\" stroke=\"#86b0ee\" stroke-width=\"1.8\"/>\n                <path d=\"M50 113h11l6 6v12H50z\" fill=\"#315f91\"/><path d=\"M61 113v6h6\" fill=\"none\" stroke=\"#e9eee6\" stroke-width=\"1.2\"/>\n                <text x=\"103\" y=\"126\" fill=\"#13202b\" font-size=\"14\" font-weight=\"700\" text-anchor=\"middle\">.json<\/text>\n              <\/g>\n              <text class=\"tutorial-imported\" x=\"450\" y=\"159\" text-anchor=\"middle\" fill=\"var(--pool-good)\" font-weight=\"700\" font-size=\"12.5\">✓ Imported!<\/text>\n            <\/svg>\n            <p class=\"hint\">Download the JSON, open your Downloads folder, and drag the file onto AutoDidact. Or choose <b>Open downloaded JSON<\/b> and select the file. You can also open the JSON in a text editor, copy all its contents, and paste them into the reply box.<\/p>\n          <\/section>\n          <button class=\"btn primary big wide\" type=\"button\" id=\"btnMain\"><\/button>\n          <div class=\"links\">\n            <button class=\"btn\" type=\"button\" id=\"btnReplyFile\">Open downloaded JSON<\/button>\n            <button class=\"btn quiet\" type=\"button\" id=\"btnCopyAgain\">Copy the prompt again<\/button>\n            <button class=\"btn quiet\" type=\"button\" id=\"btnSketchAgain\">Copy the drawing again<\/button>\n          <\/div>\n          <details class=\"more\" id=\"moreWays\">\n            <summary>Other ways<\/summary>\n            <div class=\"links\">\n              <button class=\"btn quiet\" type=\"button\" id=\"btnAsPicture\">Send the drawing as a picture<\/button>\n              <button class=\"btn quiet\" type=\"button\" id=\"btnSketchFile\">Save the drawing as a file<\/button>\n              <button class=\"btn quiet\" type=\"button\" id=\"btnCopyFull\">New chat? Copy full instructions<\/button>\n              <button class=\"btn quiet\" type=\"button\" id=\"btnShow\" aria-expanded=\"false\">Show the prompt<\/button>\n            <\/div>\n          <\/details>\n          <textarea class=\"prompt-box\" id=\"promptBox\" readonly hidden aria-label=\"The prompt\"><\/textarea>\n        <\/div>\n        <div class=\"row\" id=\"doneRow\" style=\"margin-top:12px\" hidden><button class=\"btn primary big wide\" type=\"button\" id=\"btnCert\">See your certificate<\/button><\/div>\n      <\/section>\n      <section id=\"nextPart\">\n        <p class=\"next-line\" id=\"nextLine\"><\/p>\n        <div class=\"choices\" id=\"choices\"><\/div>\n      <\/section>\n      <section id=\"lessonsPart\">\n        <h3>Lessons<\/h3>\n        <ol class=\"lessons\" id=\"lessonList\"><\/ol>\n        <button class=\"btn quiet\" type=\"button\" id=\"btnFormal2\">Add a formal lesson<\/button>\n      <\/section>\n    <\/aside>\n  <\/main>\n<\/div>\n\n<dialog id=\"dlgFormal\" aria-labelledby=\"fHead\"><form class=\"stack\" id=\"formalForm\" novalidate>\n  <h2 id=\"fHead\">Add a formal lesson<\/h2>\n  <p class=\"hint\">Paste the lesson, or open a PowerPoint, Word, text or web page file. Leave out patient identifiers.<\/p>\n  <div class=\"row\"><button class=\"btn\" type=\"button\" id=\"fOpen\">Open a file<\/button><span class=\"hint\" id=\"fNote\" role=\"status\"><\/span><\/div>\n  <label class=\"field\">Title<input id=\"fTitle\" maxlength=\"120\" autocomplete=\"off\"><\/label>\n  <label class=\"field\">Given by (optional)<input id=\"fBy\" maxlength=\"80\" autocomplete=\"off\"><\/label>\n  <label class=\"field\">The lesson<textarea id=\"fText\" rows=\"11\"><\/textarea><\/label>\n  <fieldset id=\"fWhen\"><label class=\"check\"><input type=\"radio\" name=\"when\" value=\"next\" checked> Teach it next<\/label><label class=\"check\"><input type=\"radio\" name=\"when\" value=\"last\"> Teach it last<\/label><\/fieldset>\n  <div class=\"row\"><button class=\"btn primary\" type=\"submit\" id=\"fSave\">Add it<\/button><button class=\"btn\" type=\"button\" id=\"fCancel\">Cancel<\/button><\/div>\n<\/form><\/dialog>\n\n<dialog id=\"dlgSettings\" aria-labelledby=\"sHead\"><form class=\"stack\" id=\"settingsForm\" novalidate>\n  <h2 id=\"sHead\">Settings<\/h2>\n  <div class=\"trio\">\n    <label class=\"field\">Your AI<input id=\"sTutor\" maxlength=\"24\" list=\"aiList\" autocomplete=\"off\"><\/label>\n    <label class=\"field\">Name for your certificate<input id=\"sName\" maxlength=\"60\"><\/label>\n    <label class=\"field\">Longest lesson, in words<input id=\"sWords\" type=\"number\" min=\"60\" max=\"800\" inputmode=\"numeric\"><\/label>\n    <label class=\"field\">Fewest concepts<input id=\"sMin\" type=\"number\" min=\"2\" max=\"20\" inputmode=\"numeric\"><\/label>\n    <label class=\"field\">Most concepts<input id=\"sMax\" type=\"number\" min=\"2\" max=\"20\" inputmode=\"numeric\"><\/label>\n  <\/div>\n  <label class=\"field\">Teaching style (optional)<textarea id=\"sStyle\" rows=\"2\" maxlength=\"600\" placeholder=\"Left blank, it teaches its own way.\"><\/textarea><\/label>\n  <label class=\"check\"><input type=\"checkbox\" id=\"sFull\"> Send the full instructions with every prompt<\/label>\n  <label class=\"check\"><input type=\"checkbox\" id=\"sPictures\"> Send drawings as pictures, which takes a second paste<\/label>\n  <p class=\"hint\" id=\"sSaved\"><\/p>\n  <div class=\"row\"><button class=\"btn\" type=\"button\" id=\"sExport\">Save this session to a file<\/button><button class=\"btn\" type=\"button\" id=\"sImport\">Open a file<\/button><button class=\"btn quiet\" type=\"button\" id=\"sWipe\">Clear everything saved here<\/button><\/div>\n  <div class=\"row\"><button class=\"btn primary\" type=\"submit\">Save settings<\/button><button class=\"btn\" type=\"button\" id=\"sCancel\">Cancel<\/button><\/div>\n<\/form><\/dialog>\n\n<dialog id=\"dlgReport\" aria-labelledby=\"rHead\"><div class=\"stack\" style=\"margin:0\">\n  <h2 id=\"rHead\">Transcript<\/h2>\n  <p class=\"hint\">Check it for anything sensitive before you share it. Nothing is sent from here.<\/p>\n  <pre id=\"reportText\" tabindex=\"0\"><\/pre>\n  <label class=\"field\">Faculty decision, corrections and reviewer name<textarea id=\"remarks\" rows=\"2\"><\/textarea><\/label>\n  <div class=\"row\"><button class=\"btn primary\" type=\"button\" id=\"rHtml\">Save the transcript<\/button><button class=\"btn\" type=\"button\" id=\"rGuide\">Save a study guide<\/button><button class=\"btn\" type=\"button\" id=\"rJson\">Save as JSON<\/button><span class=\"spacer\"><\/span><button class=\"btn\" type=\"button\" id=\"rClose\">Close<\/button><\/div>\n<\/div><\/dialog>\n\n<dialog id=\"dlgCert\" aria-label=\"AutoDidact certificate\">\n  <div class=\"cert\" id=\"certView\"><\/div>\n  <div class=\"row\" style=\"align-items:end\">\n    <label class=\"field\">Name on the certificate<input id=\"cName\" maxlength=\"60\" autocomplete=\"name\"><\/label>\n    <button class=\"btn primary big\" type=\"button\" id=\"cPdf\">Save as PDF<\/button>\n    <button class=\"btn big\" type=\"button\" id=\"cPng\">Save as image<\/button>\n    <button class=\"btn big\" type=\"button\" id=\"cClose\">Close<\/button>\n  <\/div>\n<\/dialog>\n\n<div id=\"toast\" role=\"status\" hidden><\/div>\n<div id=\"flash\" aria-hidden=\"true\" hidden><\/div>\n<input type=\"file\" id=\"fileAny\" accept=\".json,.txt,.md,.html,.htm,.docx,.pptx\" hidden>\n<input type=\"file\" id=\"fileFormal\" accept=\".pptx,.docx,.txt,.md,.html,.htm\" hidden>";
 (() => {
   const me = document.currentScript;
   if (!me || !document.querySelector('[data-h], iframe[src]')) return;
@@ -649,8 +712,8 @@ let G = null;               // the session
 const PAGES = Object.create(null);   // kinetic models by hash, kept out of the session so undo and saves stay small
 // what isn't part of the session: drafts, what's on screen, what was copied
 const NO_DRAFT = { q: '', t: '', pad: null, board: null, boardOpen: null };   // typed words, what's on the answer pad, what's on the chalkboard
-const NOT_SENT = { copied: '', copiedAt: 0, asPicture: null, drawn: '', sentWith: '', fix: null, back: false, note: '', check: null, showPrompt: false };
-const UI = { ...NO_DRAFT, ...NOT_SENT, cover: false, view: null, tab: 'model', told: 0 };
+const NOT_SENT = { copied: '', copiedAt: 0, asPicture: null, drawn: '', sentWith: '', fix: null, back: false, note: '', check: null, showPrompt: false, tutorialDemo: false };
+const UI = { ...NO_DRAFT, ...NOT_SENT, cover: false, view: null, tab: 'model', told: 0, tutorialSeen: false };
 
 const tutor = () => S.tutor || 'Claude';
 const keepPage = html => { const h = hashText(html); PAGES[h] = html; return h; };
@@ -898,7 +961,7 @@ function conceptRef(v, list) {
   const hit = list.find(c => c.id.toLowerCase() === k || c.title.toLowerCase() === k) || (m && list.find(c => c.id === `C${Number(m[1])}`));
   return hit ? hit.id : null;
 }
-const conceptRefs = v => [...new Set(asList(typeof v === 'string' ? v.split(/[,;]| and /) : v).map(x => conceptRef(x, G.roadmap)).filter(Boolean))];
+const conceptRefs = (v, list = G.roadmap) => [...new Set(asList(typeof v === 'string' ? v.split(/[,;]| and /) : v).map(x => conceptRef(x, list)).filter(Boolean))];
 
 // Builds the roadmap, numbering concepts C1, C2… in teaching order. Prerequisites that don't exist or go in a circle are dropped.
 function readRoadmap(raw) {
@@ -974,13 +1037,13 @@ function readButtons(raw) {
 }
 
 const isYes = v => v === true || /^(true|yes)$/i.test(String(v));
-function readLesson(raw, fallback, loose, warn, wantsModel) {
+function readLesson(raw, fallback, loose, warn, wantsModel, roadmap = G.roadmap) {
   const l = typeof raw === 'string' ? { text: raw } : raw;
   if (!isObj(l)) return null;
   const text = clipText(Array.isArray(l.text) ? l.text.join('\n\n') : pick(l, 'text', 'body', 'content', 'lesson'), 12000);
   const question = clipText(pick(l, 'question', 'generalQuestion', 'ask'), 1200), teachback = clipText(pick(l, 'teachback', 'teachBack', 'teach_back'), 1200);
   if (!text && !question) return null;
-  const cids = conceptRefs(pick(l, 'concept', 'concepts', 'id'));
+  const cids = conceptRefs(pick(l, 'concept', 'concepts', 'id'), roadmap);
   const models = [], askedPad = pick(l, 'answerPad', 'answer_pad', 'answerpad', 'pad');
   asList(pick(l, 'smallModels', 'models', 'smallModel', 'model', 'illustrations', 'illustration')).slice(0, 4).forEach((m, i) => {
     let p = readPage(m);
@@ -1039,9 +1102,21 @@ function readPlan(j, loose) {
   const roadmap = readRoadmap(pick(j, 'roadmap', 'concepts')), warn = [];
   if (roadmap.length < 2) return bad(`${tutor()}’s reply has no roadmap in it.`, 'Your reply had no "roadmap" list of concepts.');
   for (const f of G.formal) if (!roadmap.some(c => c.formal === f.id)) roadmap.push(formalConcept(f, nextId(roadmap, 'C')));
-  const p = readPage(pick(j, 'bigModel', 'model', 'largeModel', 'modelHtml') ?? loose[0]);
+  const p = readPage(pick(j, 'bigModel', 'model', 'largeModel', 'modelHtml') ?? loose.shift());
   if (p.why) warn.push(p.why === 'missing' ? 'The large model is missing.' : `The large model is ${p.why}.`);
-  return done({ kind: 'plan', roadmap, why: clip(pick(j, 'why', 'plan', 'reason'), 400), page: p.html || '' }, warn);
+  const first = roadmap[0];
+  const raw = j.lesson;
+  if (!isObj(raw) || !clipText(pick(raw, 'text', 'body', 'content', 'lesson'), 12000) ||
+      !clipText(pick(raw, 'question', 'generalQuestion', 'ask'), 1200) ||
+      !clipText(pick(raw, 'teachback', 'teachBack', 'teach_back'), 1200)) {
+    return bad('The setup needs your first lesson too, with its question and teach-back.', 'Keep the roadmap and large model, and include the complete first lesson in the same JSON object.');
+  }
+  const given = pick(raw, 'concept', 'concepts', 'id');
+  const cids = conceptRefs(given, roadmap);
+  if (given != null && (cids.length !== 1 || cids[0] !== first.id)) return bad('The first lesson must teach the first concept on your roadmap.', 'Return the entire setup with a lesson for C1, including its question and teach-back.');
+  const lesson = readLesson(raw, [first.id], loose, warn, true, roadmap);
+  Object.assign(lesson, { kind: 'teach', label: '', formal: first.formal || null });
+  return done({ kind: 'plan', roadmap, why: clip(pick(j, 'why', 'plan', 'reason'), 400), page: p.html || '', lesson, rawButtons: pick(j, 'buttons', 'recommend', 'recommendations') }, warn);
 }
 
 // The tutor says no drawing reached it. "The axis label is missing" is about the drawing itself, so only the whole answer "missing" counts.
@@ -1092,7 +1167,14 @@ function applyReply(r) {
   snapshot();
   G.briefed = true;
   if (r.page) { const h = keepPage(r.page); G.model = { page: h, turn: G.turn }; }
-  if (r.kind === 'plan') { Object.assign(G, { roadmap: r.roadmap, why: r.why, phase: 'learn', buttons: [], trouble: [] }); return; }
+  if (r.kind === 'plan') {
+    Object.assign(G, { roadmap: r.roadmap, why: r.why, phase: 'learn', trouble: [] });
+    G.buttons = readButtons(r.rawButtons);
+    G.lessons.push(Object.assign({ n: 1, turn: G.turn }, r.lesson));
+    G.awaiting = 1;
+    G.turn += 1;
+    return;
+  }
   for (const x of r.graded) { const a = answerTo(x.lesson); Object.assign(a, { grades: x.grades, verdict: r.verdict, why: r.why }); if (a.board) a.drawing = r.drawing || ''; }
   if (r.certificate) Object.assign(G, { certificate: r.certificate, phase: 'done', finishing: false, want: null, ended: new Date().toISOString() });
   else {
@@ -1120,7 +1202,7 @@ function rules() {
     'You are the tutor in AutoDidact, a web page where one learner teaches themselves a subject with one AI. The learner carries messages by hand: they paste each prompt from the page into this chat, then paste your reply back into the page, which reads it as JSON.',
     '', 'THE LEARNER', ...aboutLearner(), ...(S.style ? [`Teaching style they asked for: ${S.style}`] : []),
     '', 'HOW A SESSION RUNS',
-    '- You draw up a roadmap of concepts and build one large kinetic model of the whole subject. It stays on screen, and its parts light up as the learner gets them.',
+    '- In your first reply, draw up a roadmap, build one large kinetic model of the whole subject, AND teach the first concept with its full lesson, question and teach-back. The big model stays on screen, and its parts light up as the learner gets them.',
     `- Each turn you teach one concept: a lesson of at most ${S.words} words, one or two small kinetic models that explain it, and pictures from the web where a picture says it better.`,
     '- Then you ask for two things: the answer to one general question about what you just taught, and a teach-back in the learner’s own words.',
     '- They answer in words, by drawing on the page’s chalkboard, or on an answer pad: a small web page you build for that question. A drawing reaches you as an SVG in the prompt, or as a picture pasted into this chat.',
@@ -1166,7 +1248,9 @@ function formalText(f, cap) {
   return `${f.id}, "${f.title}"${f.by ? `, given by ${f.by}` : ''}: ${quoted(cut ? `${f.text.slice(0, cap)} …` : f.text)}${cut ? ' (Cut here. You get all of it when it’s taught.)' : ''}`;
 }
 
-/* ---------- the first prompt: the roadmap and the large model ---------- */
+/* ---------- the first prompt: roadmap, large model, and the first lesson ---------- */
+const lessonSchema = concept => `"lesson": {"concept": ${JSON.stringify(concept)}, "title": "...", "text": "...", "smallModels": [{"title": "<what to try>", "html": "<a complete HTML document>"}], "pictures": [{"url": "...", "page": "...", "caption": "...", "credit": "..."}], "question": "...", "teachback": "...", "answerPad": null, "chalkboard": false}`;
+const planFormat = () => `{"turn": "Roadmap", "why": "<to the learner: why this path suits them, at most 30 words>", "roadmap": [{"id": "C1", "title": "...", "objective": "Explain ...", "prereqs": []${G.formal.length ? ', "formal": null' : ''}}], "bigModel": "<the complete HTML document>", ${lessonSchema('C1')}, "buttons": [{"label": "...", "ask": "..."}]}`;
 function planPrompt() {
   const L = [...rules(), ''];
   if (G.formal.length) {
@@ -1175,10 +1259,14 @@ function planPrompt() {
     G.formal.forEach(f => L.push(formalText(f, cap)));
     L.push('');
   }
-  L.push('YOUR TASK NOW: the roadmap and the large model',
+  L.push('YOUR TASK NOW: the roadmap, the large model, AND the complete first lesson (in one JSON object)',
     `The roadmap: ${S.min} to ${S.max} concepts${G.formal.length ? ', counting the formal lessons' : ''}, foundations first, that take this learner to their goal. Cover every required objective. "title": at most 6 words. "objective": one sentence starting "Explain" that says what they should be able to explain and apply; you’ll grade against it, so make it specific. "prereqs": ids of the concepts it builds on, or [].`,
-    '', ...largeModelRules(), '', 'REPLY FORMAT',
-    `{"turn": "Roadmap", "why": "<to the learner: why this path suits them, at most 30 words>", "roadmap": [{"id": "C1", "title": "...", "objective": "Explain ...", "prereqs": []${G.formal.length ? ', "formal": null' : ''}}], "bigModel": "<the complete HTML document>"}`,
+    '', ...largeModelRules(), '',
+    'TEACH THE FIRST LESSON NOW. Teach exactly C1, the first concept on the roadmap. Do not stop after the roadmap and big model. Include the full lesson, interactive model, general question, and teach-back so the learner can start answering immediately. Do not grade anything yet or ask the learner to request lesson one.',
+    ...(G.formal.length ? ['If C1 is a formal lesson, write a short lead-in (at most 60 words), not a retelling; ground the models and questions in the supplied material. Otherwise teach normally.'] : []),
+    ...lessonRules(false), '',
+    'Recommend one to three optional next-step buttons. Because this is the largest reply, prefer a validated downloadable JSON file if available. Keep the models compact rather than truncating or splitting the reply.',
+    '', 'REPLY FORMAT', planFormat(),
     jsonRules());
   return L.join('\n');
 }
@@ -1255,7 +1343,7 @@ const buildPrompt = full => (G.phase === 'plan' ? planPrompt() : turnPrompt(!!fu
 
 function correction(problem) {
   const nx = upNext(), due = G.phase === 'learn' ? owed() : [];
-  const line = G.phase === 'plan' ? '{"turn": "Roadmap", "why": "...", "roadmap": [{"id": "C1", "title": "...", "objective": "Explain ...", "prereqs": []}], "bigModel": "<the complete HTML document>"}' : formatLine(nx, due, due.length && !G.want && !G.finishing);
+  const line = G.phase === 'plan' ? planFormat() : formatLine(nx, due, due.length && !G.want && !G.finishing);
   return [`The page couldn’t use that reply. ${problem}`, 'Send the whole reply again in this form:', line, jsonRules()].join('\n');
 }
 
@@ -2117,11 +2205,11 @@ const PRACTICE = {
 
 function practiceReply() {
   const P = PRACTICE, out = { turn: turnLabel() };
-  if (G.phase === 'plan') return JSON.stringify(Object.assign(out, { why: P.why, roadmap: P.concepts, bigModel: DEMO.big }));
   const nx = upNext(), due = owed()[0], build = (id, again) => {
     const l = P.lessons[id];
     return { concept: id, title: again ? `${titleOf(id)}, from another side` : l.title, text: again ? l.back : l.text, smallModels: [{ title: l.model[0], html: demoPage(l.model[1]) }], pictures: again ? [] : l.pictures, question: again ? l.backQ : l.question, teachback: l.teachback, answerPad: !again && l.pad ? { title: l.pad[0], html: demoPage(l.pad[1]) } : null, chalkboard: !again && !!l.board };
   };
+  if (G.phase === 'plan') return JSON.stringify(Object.assign(out, { why: P.why, roadmap: P.concepts, bigModel: DEMO.big, lesson: build('C1', false), buttons: [{ label: 'Walk me through a case', ask: 'Walk me through a patient whose preload has dropped.' }] }));
   let hold = false;
   if (due) {
     const n = wordCount(`${due.q} ${due.t}`) + (due.pad ? 12 : 0) + (due.board ? 12 : 0), g = n < 6 ? 1 : n < 15 ? 3 : 4, cids = lessonOf(due.lesson).cids;
@@ -2275,8 +2363,11 @@ function renderSetup() {
   for (const button of $('#tutorOptions').querySelectorAll('[data-tutor]')) button.setAttribute('aria-pressed', String(button.dataset.tutor.toLowerCase() === t.toLowerCase()));
   for (const [id, v] of [['#inTutor', S.tutor], ['#inName', S.name]]) if (document.activeElement !== $(id) && $(id).value !== v) $(id).value = v;
   setHTML('#formalList', G.formal.map(f => `<li><span><b>${esc(f.title)}</b><span class="hint">${f.by ? `${esc(f.by)}, ` : ''}${many(wordCount(f.text), 'word')}</span></span><button class="btn quiet" type="button" data-edit="${esc(f.id)}">Edit</button><button class="btn quiet" type="button" data-drop="${esc(f.id)}">Remove</button></li>`).join(''));
-  setHTML('#howList', [`You carry the messages. The page copies a prompt, you paste it into ${esc(t)}’s chat, and you paste the reply back here. It tells you each time, on screen and aloud.`,
-    `First ${esc(t)} draws up a roadmap and builds one large moving model of your topic. Then it teaches one concept at a time, with small models and pictures.`,
+  setHTML('#howList', [`Press <b>Start</b> and AutoDidact copies your first prompt. Open ${esc(t)} in a separate tab, paste the prompt (Ctrl+V or ⌘V), and send it. Keep the same AI chat open throughout.`,
+    `<b>The first reply takes the longest.</b> ${esc(t)} builds your roadmap, the large moving model, AND lesson one together. Wait for the complete reply; later turns are usually shorter.`,
+    'If you get a code block, use its Copy button (or select the whole JSON and copy with Ctrl+C or ⌘C). Return here, click the <b>Waiting for AI reply</b> box, and paste. AutoDidact reads it immediately; there is no submit button.',
+    'If the AI gives you a downloadable .json file, download it, then press <b>Open downloaded JSON</b> here and select it from Downloads. Or open the file in a plain-text editor, select all (Ctrl+A or ⌘A), copy, and paste its contents into the reply box. This avoids broken quotes and extra backslashes. You can also drag the file onto the page.',
+    'Your first reply opens the roadmap, big model, and lesson one. You can begin learning immediately.',
     `You answer a general question and teach the idea back: in words, on the chalkboard, or on an answer pad ${esc(t)} builds for the question. Each answer gets two grades, the specifics and the shape of the idea.`, 'You move on by default. It holds you only for a real gap, and you can press on anyway or go back to a weak concept whenever you like.', 'At the end it writes your AutoDidact certificate.'].map(x => `<li>${x}</li>`).join(''));
   setText('#levelNote', LEVEL_NOTES[$('#inLevel').value]);
   const f = $('#demoFrame');
@@ -2293,7 +2384,7 @@ function renderStage() {
   show('#stageWait', !map && !page);
   show('#bigFrame', !map && !!page);
   setHTML('#waitMark', ideaMark({ specifics: 5, shape: 5 }));
-  setText('#waitText', plan ? `${tutor()} draws up your roadmap and builds a large moving model of the subject. Both appear here when you bring its reply back.` : G.modelAsk ? `${tutor()} builds a large model with its next reply.` : 'There’s no large model yet. Ask for one below.');
+  setText('#waitText', plan ? `${tutor()} is preparing your roadmap, a large moving model, and your first lesson. This is usually the longest reply. All three appear when you bring it back.` : G.modelAsk ? `${tutor()} builds a large model with its next reply.` : 'There’s no large model yet. Ask for one below.');
   const frame = $('#bigFrame');
   if (page && UI.big !== G.model.page) { UI.big = G.model.page; UI.sent = ''; UI.bigError = ''; loadFrame(frame, page); }
   if (!page && UI.big) { UI.big = ''; clearFrame(frame); }
@@ -2471,10 +2562,14 @@ const TICK = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"
 // The hand-off as it stands: what was copied, the steps from here, and what the one big button does next.
 function handoff() {
   const t = esc(tutor()), to = chatLink(), sk = sketch(), inside = !sk && !fixText() && drawnOne(), what = fixText() ? 'correction' : 'prompt', filed = UI.drawnHow === 'file';
-  if (G.practice) return { band: 'Prompt ready', text: `In a real session the page copies it, and you paste it into ${t}’s chat and bring the reply back here. This tutor is built in, so there’s nothing to paste.`, main: 'Use the practice reply' };
+  if (G.practice) return { band: 'Prompt ready', text: `This tutor is built in. Click the same reply box you would use in a real session to see how a download reaches the page.`,
+    steps: [`In a real session, press Copy the prompt, paste it into ${t}’s chat, and send it.`, G.phase === 'plan' ? '<b>Wait for the complete first reply.</b> This is normally the longest turn: your roadmap, large model and lesson one arrive together.' : 'Wait for the complete reply.',
+      'Copy the entire JSON code block, come back here, click the <b>Waiting for AI reply</b> box, then paste. The lesson opens automatically.',
+      'If the AI provides a .json download, save it and choose <b>Open downloaded JSON</b> from Downloads. Alternatively, open it in a text editor, select all, copy, then paste its contents here.'],
+    main: 'Use the practice reply', waiting: true };
   if (sketchWaits()) return { text: UI.noPictures ? `This browser won’t copy pictures. Save the drawing, then attach the file in ${to}. The prompt comes after it.` : 'Your answer has a drawing, so two things go over: the drawing first, then the prompt.', pic: sk, main: UI.noPictures ? 'Save the drawing' : 'Copy the drawing' };
   if (!copiedNow()) return sk ? { band: `Drawing ${filed ? 'saved' : 'copied'}`, pic: sk, steps: [`${filed ? 'Attach the file' : 'Paste it'} in ${to}. Don’t send it yet.`, `Come back and press <b>Copy the ${what}</b>.`], main: `Copy the ${what}` } : { text: `Copy the ${what}, then paste it into ${to}.${inside ? ' Your drawing goes inside it.' : ''}`, main: `Copy the ${what}` };
-  return { band: `${what === 'prompt' ? 'Prompt' : 'Correction'} copied`, pic: inside, rebuilt: !!inside, text: inside ? `Your drawing is inside it. This is what ${t} can rebuild:` : '', steps: [sk ? 'Paste it in with the drawing, and send them together.' : `Paste it into ${to} and send it.`, `Copy ${t}’s whole ${what === 'prompt' ? '' : 'new '}reply.`, 'Come back and press <b>Paste the reply</b>.'], after: G.briefed ? '' : 'Keep that one chat for the whole session.', main: 'Paste the reply' };
+  return { band: `${what === 'prompt' ? 'Prompt' : 'Correction'} copied`, pic: inside, rebuilt: !!inside, text: inside ? `Your drawing is inside it. This is what ${t} can rebuild:` : '', steps: [sk ? 'Paste it in with the drawing, and send them together.' : `Paste it into ${to} and send it.`, `${G.phase === 'plan' ? '<b>The first reply takes the longest.</b> Wait for the complete roadmap, model and lesson one. ' : ''}Copy ${t}’s whole ${what === 'prompt' ? '' : 'new '}JSON reply.`, 'Come back and paste into the <b>Waiting for AI reply</b> box below. It imports automatically. For a .json download, use <b>Open downloaded JSON</b>.'], after: G.briefed ? '' : 'Keep that one chat for the whole session. You can also open the downloaded file in a text editor, select all, copy and paste its contents here.', main: null, waiting: true };
 }
 const nextWords = nx => ({ teach: () => cname(nx.cids[0]), review: () => `a review of ${listed(nx.cids.map(titleOf))}`, ask: () => nx.label, finish: () => 'your certificate' }[nx.do]());
 
@@ -2490,7 +2585,7 @@ function renderDesk() {
   const t = tutor(), cur = current(), nx = upNext(), over = G.phase === 'done', relay = G.phase === 'plan' || (G.phase === 'learn' && !cur), due = owed();
   setText('#deskTitle', over ? 'Finished' : relay ? `${t}’s turn` : 'Your turn');
   setText('#deskSub', over ? 'Your certificate is ready. You can keep going: pick a review below, or click a concept.' : !relay ? 'Read the lesson, then answer the two questions under it.'
-    : G.phase === 'plan' ? 'First, the roadmap and the large model.' : `${due.length ? 'It grades your answer, then ' : 'It '}${nx.do === 'finish' ? 'writes your certificate.' : nx.do === 'review' ? `reviews ${listed(nx.cids.map(titleOf))} with you.` : nx.do === 'ask' ? 'does what you asked.' : `teaches ${titleOf(nx.cids[0])}.`}`);
+    : G.phase === 'plan' ? 'First reply: roadmap, large model and lesson one. This is usually the longest step; wait until the entire reply is ready.' : `${due.length ? 'It grades your answer, then ' : 'It '}${nx.do === 'finish' ? 'writes your certificate.' : nx.do === 'review' ? `reviews ${listed(nx.cids.map(titleOf))} with you.` : nx.do === 'ask' ? 'does what you asked.' : `teaches ${titleOf(nx.cids[0])}.`}`);
   show('#relay', relay);
   show('#doneRow', over);
   if (relay) {
@@ -2498,13 +2593,21 @@ function renderDesk() {
     // a problem with a reply takes the place of the copied band
     setHTML('#relayText', ck ? '' : `${h.band ? `<p class="band">${TICK}<span>${h.band}</span></p>` : ''}${UI.note ? `<p>${esc(UI.note)}</p>` : h.text ? `<p>${h.text}</p>` : ''}${h.pic ? `<img class="sketch" alt="Your drawing" data-sketch="${h.pic.lesson}"${h.rebuilt ? ' data-svg' : ''}>` : ''}${h.steps ? `<ol class="steps">${h.steps.map((x, i) => `<li${i === now ? ' class="now"' : i < now ? ' class="gone"' : ''}>${x}</li>`).join('')}</ol>` : ''}${h.after ? `<p class="hint">${h.after}</p>` : ''}`);
     hang('#relayText');
-    setText('#btnMain', h.main);
+    show('#btnMain', G.practice ? UI.tutorialSeen : !h.waiting);
+    setText('#btnMain', h.main || '');
     $('#btnMain').classList.toggle('nudge', UI.back);
     for (const [id, lead] of [['#btnMain', !fixFirst], ['#btnFix', fixFirst]]) for (const c of ['primary', 'big', 'wide']) $(id).classList.toggle(c, lead || (id === '#btnMain' && c === 'wide'));
     show('#trouble', !!ck);
     if (ck) { $('#trouble').className = `trouble ${ck.state}`; setText('#troubleHead', ck.lost === 'svg' ? 'It couldn’t read the drawing' : ck.lost ? 'The drawing got lost' : ck.state === 'warn' ? 'That reply has a gap' : ck.fix ? 'That reply didn’t work' : 'Not yet'); setText('#troubleText', ck.human); setText('#btnFix', ck.lost === 'svg' ? 'Send it as a picture' : ck.lost ? 'Copy the drawing again' : 'Copy a correction'); show('#btnFix', !!ck.fix); show('#btnAnyway', ck.state === 'warn'); }
-    show('#pasteBox', !G.practice && (copied || !!ck || !!UI.note));
-    $('#pasteBox').placeholder = `Or press ${pasteKey} here. You can drop a reply file on the page too.`;
+    const readyToPaste = G.practice || h.waiting || !!ck || !!UI.note;
+    show('#pasteTarget', readyToPaste);
+    setText('#pasteLabel', ck ? 'Paste a complete AI reply' : 'Waiting for AI reply');
+    const replyBox = $('#pasteBox');
+    replyBox.readOnly = G.practice;
+    replyBox.placeholder = G.practice ? 'Click here to see how to bring your AI reply back.' : `Click here, then paste the complete AI reply (${pasteKey}).`;
+    replyBox.title = G.practice ? 'Click to watch a short example of downloading and importing JSON.' : 'Click here and paste the complete AI reply. AutoDidact reads it automatically.';
+    setText('#pasteHelp', G.practice ? 'Practice: click the box to see the download and import animation. No actual file is needed.' : 'The lesson opens automatically when your reply is pasted. No submit button is needed.');
+    show('#tutorialTransfer', G.practice && UI.tutorialDemo);
     show('#moreWays', !G.practice || UI.showPrompt);
     const swap = (waits || sketchHeld()) && !fixText() && !!boardSVG(sketch().board);   // a picture that hasn't been sent can still go in the prompt
     setText('#btnCopyAgain', swap ? 'Put it in the prompt instead' : waits ? 'Skip to the prompt' : `Copy the ${fixText() ? 'correction' : 'prompt'} again`);
@@ -2537,7 +2640,7 @@ function renderDesk() {
 function pageTitle() {
   if (G.phase === 'setup') return 'AutoDidact';
   if (!UI.copiedAt || G.practice || current() || G.phase === 'done') return `${G.topic.slice(0, 48)} - AutoDidact`;
-  return Date.now() - UI.copiedAt < 12000 ? `Copied. Paste it into ${tutor()}` : sketchHeld() ? 'Come back for the prompt' : 'Paste the reply here';
+  return Date.now() - UI.copiedAt < 12000 ? `Copied. Paste it into ${tutor()}` : sketchHeld() ? 'Come back for the prompt' : 'Waiting for AI reply';
 }
 
 function render() {
@@ -2609,13 +2712,13 @@ async function copyPrompt(full, quiet, lead = '') {
   if (!ok && !quiet) UI.showPrompt = true;
   render();
   if (!ok) { if (!quiet) { $('#promptBox').focus(); $('#promptBox').select(); say('Copying was blocked. Copy the prompt from the box.'); } else if (lead) say('Your roadmap is ready. Press Copy the prompt.'); return false; }
-  if (G.practice) { if (G.phase === 'plan') say(`This is practice, so there’s nothing to paste. In a real session I’d say: copied, now paste it into ${t}, and paste the reply back here.`); return true; }
+  if (G.practice) { if (G.phase === 'plan') say(`This is practice. In a real session, paste the prompt into ${t}. The first reply takes longest, because it builds your roadmap, model and first lesson together. Paste it back, or open the downloaded JSON.`); return true; }
   const name = fix ? 'Correction' : full ? 'Full instructions' : lead ? 'Next prompt' : sk ? 'Prompt' : '';
   const open = lead || (inside ? 'Copied, with your drawing inside.' : 'Copied.');
   tellCopied(name ? `${name} copied` : 'Copied', sk ? 'Paste it in with the drawing, then send' : `${inside ? 'Your drawing is inside it. ' : ''}Now paste it into ${full ? `a new ${t} chat` : `${t}’s chat`}`,
     sk ? `The prompt is copied. Paste it in with the drawing, and send it. Then paste ${t}’s reply back here.`
       : fix ? `The correction is copied. Paste it into ${t}, then paste the new reply back here.`
-        : UI.told < 2 ? `${open} Now paste it into ${t}’s chat and send it. Then copy the whole reply, come back here, and press Paste the reply.` : `${open} Paste it into ${t}, then paste the reply back here.`);
+        : UI.told < 2 ? `${open} Now paste it into ${t}’s chat and send it. ${G.phase === 'plan' ? 'The first reply takes the longest. ' : ''}Then copy the whole reply, click the Waiting for AI reply box and paste. Or open the downloaded JSON.` : `${open} Paste it into ${t}, then paste the reply back here.`);
   return true;
 }
 
@@ -2650,15 +2753,13 @@ function cameBack() {
   if (away < 2000 || G.practice || UI.back || G.phase === 'setup' || G.phase === 'done' || current() || !(copiedNow() || sketchHeld())) return;
   UI.back = true;
   render();
-  if (document.activeElement === document.body) $('#btnMain').focus({ preventScroll: true });
-  say(copiedNow() ? 'Now press Paste the reply.' : 'Now press Copy the prompt, and paste it in with the drawing.');
+  if (document.activeElement === document.body) focusHandoff();
+  say(copiedNow() ? 'Click the Waiting for AI reply box and paste the complete reply. It opens automatically.' : 'Now press Copy the prompt, and paste it in with the drawing.');
 }
 
-async function pasteReply() {
-  let text = null;
-  try { text = await navigator.clipboard.readText(); } catch { /* not allowed here */ }
-  if (text == null) { UI.note = `Press ${pasteKey} now to paste the reply.`; render(); $('#pasteBox').focus(); say('Now paste it with the keyboard.'); return; }
-  takeReply(text);
+function focusHandoff() {
+  const target = !$('#pasteTarget').hidden && $('#btnMain').hidden ? $('#pasteBox') : $('#btnMain');
+  target.focus({ preventScroll: true });
 }
 
 // Checks a reply and uses it at once if it's sound. Undo takes it back.
@@ -2676,7 +2777,6 @@ function takeReply(text, anyway) {
 
 function useReply(r) {
   unflash();
-  const first = !G.model;
   applyReply(r);
   UI.tookAt = G.undo.length;   // until the learner does something else, this reply can be handed back
   Object.assign(UI, NO_DRAFT, NOT_SENT, { reply: '', view: null });
@@ -2684,7 +2784,7 @@ function useReply(r) {
   $('#pasteBox').value = '';
   render();
   if (G.phase === 'done') { openCertificate(); say('That’s the whole roadmap. Your certificate is ready.'); }
-  else if (r.kind === 'plan') { if (first) bringUp($('#stage')); copyPrompt(false, true, 'Your roadmap is ready, and the next prompt is copied.').then(() => $('#btnMain').focus({ preventScroll: true })); }
+  else if (r.kind === 'plan') { bringUp($('#lesson')); $('#lessonTitle').focus({ preventScroll: true }); if (!G.practice) say('Your roadmap, large model, and first lesson are ready. Read the lesson and answer the two questions.'); }
   else { bringUp($('#feedback').hidden ? $('#lesson') : $('#feedback')); $('#lessonTitle').focus({ preventScroll: true }); if (!G.practice) say(`Got it. ${$('#lessonTitle').textContent}.`); }
 }
 
@@ -2708,7 +2808,7 @@ function send() {
 }
 function moveOn() {
   Object.assign(UI, NO_DRAFT, { view: null, check: null, fix: null, cover: false });
-  carry().then(() => { if (!matchMedia('(max-width:920px)').matches) $('#btnMain').focus({ preventScroll: true }); else bringUp($('#desk')); });
+  carry().then(() => { if (!matchMedia('(max-width:920px)').matches) focusHandoff(); else bringUp($('#desk')); });
 }
 function pickNext(want, quiet) {
   if (!choose(want)) return;
@@ -2815,7 +2915,7 @@ const setupForm = () => ({ topic: $('#inTopic').value, goal: $('#inGoal').value,
 function sessionBody() { const { undo, ...g } = G; return { type: 'AutoDidact.session', v: 2, S, G: g, draft: draft(), form: G.phase === 'setup' ? setupForm() : undefined }; }
 const sessionFile = () => JSON.stringify(Object.assign(sessionBody(), { pages: Object.fromEntries([...usedPages(G)].filter(h => PAGES[h]).map(h => [h, PAGES[h]])) }));
 
-const freshScreen = more => Object.assign(UI, NO_DRAFT, NOT_SENT, { cover: false, view: null, tab: 'model', lessonKey: null, big: null, sent: '', padKey: null }, more);
+const freshScreen = more => Object.assign(UI, NO_DRAFT, NOT_SENT, { cover: false, view: null, tab: 'model', lessonKey: null, big: null, sent: '', padKey: null, tutorialSeen: false }, more);
 
 // Rebuilds a session from saved data, taking only what it knows how to use.
 function restore(d, pageOf) {
@@ -2939,6 +3039,16 @@ function loadSaved() {
 }
 
 /* ---------- the tutorial ---------- */
+function showTutorialTransfer() {
+  if (!G.practice || (G.phase !== 'plan' && (G.phase !== 'learn' || current()))) return;
+  UI.tutorialDemo = true;
+  UI.tutorialSeen = true;
+  renderDesk();
+  const art = $('#transferArt');
+  art.classList.remove('play');
+  void art.getBoundingClientRect();
+  art.classList.add('play');
+}
 function startTutorial() {
   if (G.practice) return;
   saveNow();
@@ -3050,7 +3160,7 @@ $('#padFrame').addEventListener('load', tellPad);
 on('#btnVoice', 'click', () => { S.voice = !S.voice; hush(); render(); say(`Voice on. I’ll say when something is copied, and when to paste.`); });
 on('#inCover', 'change', e => { UI.cover = e.target.checked; renderLesson(); });
 
-on('#btnMain', 'click', () => { if (G.practice) takeReply(practiceReply()); else if (sketchWaits()) { if (UI.noPictures) saveSketch(); else copySketch(); } else if (!copiedNow()) copyPrompt(); else pasteReply(); });
+on('#btnMain', 'click', () => { if (G.practice) takeReply(practiceReply()); else if (sketchWaits()) { if (UI.noPictures) saveSketch(); else copySketch(); } else if (!copiedNow()) copyPrompt(); else focusHandoff(); });
 on('#btnCopyAgain', 'click', () => { if (sketchWaits() || sketchHeld()) { if (boardSVG(sketch().board) && !fixText()) UI.asPicture = false; else Object.assign(UI, { drawn: sketchKey(), drawnHow: 'skip' }); } copyPrompt(); });
 on('#btnAsPicture', 'click', () => { UI.asPicture = true; copySketch(); });
 on('#btnSketchAgain', 'click', copySketch);
@@ -3065,7 +3175,10 @@ on('#btnFix', 'click', () => {
   if (r.lost) copySketch(); else copyPrompt();
 });
 on('#btnAnyway', 'click', () => takeReply(UI.reply, true));
-on('#pasteBox', 'input', e => { const v = e.target.value; if (v.trim()) takeReply(v); else { UI.check = null; render(); } });
+on('#pasteBox', 'click', () => { if (G.practice) showTutorialTransfer(); });
+on('#pasteBox', 'keydown', e => { if (G.practice && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showTutorialTransfer(); } });
+on('#btnReplayTransfer', 'click', showTutorialTransfer);
+on('#pasteBox', 'input', e => { if (G.practice) return; const v = e.target.value; if (v.trim()) takeReply(v); else { UI.check = null; render(); } });
 // A paste anywhere on the page counts as the reply, when the page is waiting for one.
 document.addEventListener('paste', e => {
   const t = e.target, waiting = G.phase === 'plan' || (G.phase === 'learn' && !current());
