@@ -1,0 +1,198 @@
+<!doctype html><meta charset=utf-8><title>PRYMIS Ganglion Arena</title><style>body{background:#101923;color:#e6f0f6;font:16px system-ui;max-width:1050px;margin:30px auto;padding:16px}section{background:#192735;border:1px solid #354759;border-radius:12px;padding:18px;margin:14px 0}h1{color:#57e6c3}button,select,input{background:#24394b;color:white;border:1px solid #536b80;border-radius:6px;padding:9px;margin:5px}canvas{width:100%;background:#101923;border-radius:8px}table{width:100%;text-align:left;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #354759}small{color:#9fb4c7}</style><h1>PRYMIS · Ganglion Arena</h1><p>Three matched populations · monolithic, neuronal growth, ganglionic growth</p><section>Maximum brain <select id=n><option>128</option><option selected>512</option><option>1024</option><option>4096</option><option>8192</option></select> Growth interval <input id=interval type=number min=10 value=200>  Seed <input id=seed type=number value=62947031> Candidates <input id=budget type=number value=2000 min=1 max=100000>  <button id=start>Start new trial</button><button id=pause>Pause / resume</button><button id=save>Export results</button><p id=status>Ready</p></section><section><table><thead><tr><th>Architecture</th><th>Evaluations</th><th>Dense / causal speedup</th><th>Active neurons</th><th>Raw training score</th><th>Held-out hold</th></tr></thead><tbody id=rows></tbody></table><p id=audit></p><canvas id=chart width=960 height=180></canvas></section><section><h2>Champion replay</h2><select id=which><option value=0>Monolithic</option><option value=1>Neuronal growth</option><option value=2>Ganglionic growth</option></select><canvas id=sim width=960 height=340></canvas><p id=replay></p></section><small>Matched starts and candidate budgets. No economy penalty. Ganglia contain 16 neurons with local recurrent wiring; motor votes are coordinated by their summed output. New blocks start disconnected, then compete as whole-block recruitment proposals. Diverse archives retain distinct active-count and performance niches. All candidate evaluations compare dense and causal execution. Held-out testing is locked until completion.</small><script>function engine(size=216){
+
+const PI=Math.PI, TAU=PI*2, DT=.025, SUB=2, STEP=DT/SUB, MAXF=35, RAIL=5.5, N=size, NS=192, SOURCES=NS+N;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), wrap=x=>Math.atan2(Math.sin(x),Math.cos(x)), tri=(x,d)=>x>d?1:x< -d?-1:0;
+let seed=123456789;
+function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+const ri=n=>Math.floor(random()*n), tr=()=>ri(3)-1;
+const mix=(a,b,t)=>a+(b-a)*t;
+const L1=1.05,L2=.83,M0=1.35,M1=.42,M2=.29, A=M1*L1*.5+M2*L1,B=M2*L2*.5,C=M1*L1*L1/3+M2*L1*L1,D=M2*L1*L2*.5,E=M2*L2*L2/3,T=M0+M1+M2,G=9.81;
+function physics(s,force,h=STEP){
+ let [x,v,a,u,b,w]=s; const sa=Math.sin(a),sb=Math.sin(b),ca=Math.cos(a),cb=Math.cos(b),sd=Math.sin(a-b),cd=Math.cos(a-b);
+ const m01=A*ca,m02=B*cb,m12=D*cd;
+ const r0=force-.19*v+A*sa*u*u+B*sb*w*w;
+ const r1=A*G*sa-D*sd*w*w-.025*u-.018*(u-w);
+ const r2=B*G*sb+D*sd*u*u-.018*(w-u);
+ // Solve symmetric mass matrix using its Schur complement.
+ const aa=C-m01*m01/T, ab=m12-m01*m02/T, bb=E-m02*m02/T;
+ const y=r1-m01*r0/T,z=r2-m02*r0/T,det=aa*bb-ab*ab;
+ const du=(y*bb-z*ab)/det,dw=(aa*z-ab*y)/det,dv=(r0-m01*du-m02*dw)/T;
+ // Symplectic Euler at 80 Hz; finite action at 40 Hz.
+ v+=h*dv;u+=h*du;w+=h*dw;x+=h*v;a=wrap(a+h*u);b=wrap(b+h*w);
+ s[0]=x;s[1]=v;s[2]=a;s[3]=u;s[4]=b;s[5]=w;
+ return Math.abs(x)<RAIL&&Math.abs(u)<45&&Math.abs(w)<45&&Number.isFinite(x+a+b);
+}
+// Sixteen physical features, each with twelve nested ternary thresholds.
+const FEATURE_NAMES=["cart x","cart v","link 1 angle","link 1 angular velocity","link 2 angle","link 2 angular velocity","sin link 1","sin link 2","cos link 1","cos link 2","relative angle","relative angular velocity","link 1 energy proxy","link 2 energy proxy","link 1 omega*cos","link 2 omega*cos"];
+const X_T=[.004,.012,.025,.06,.12,.25,.45,.75,1.2,2,3.2,4.6];
+const V_T=[.004,.012,.025,.06,.12,.25,.45,.8,1.3,2.1,3.4,5.2];
+const ANG_T=[.0025,.006,.014,.025,.045,.075,.12,.22,.42,.75,1.4,2.45];
+const OMG_T=[.005,.012,.025,.05,.09,.16,.28,.5,.9,1.7,3.2,6.0];
+const UNIT_T=[.006,.015,.035,.065,.10,.17,.25,.4,.58,.75,.90,.98];
+const ENG_T=[.015,.035,.075,.15,.30,.60,1.2,2.4,4.8,8,16,24];
+const THRESHOLDS=[X_T,V_T,ANG_T,OMG_T,ANG_T,OMG_T,UNIT_T,UNIT_T,UNIT_T,UNIT_T,ANG_T,OMG_T,ENG_T,ENG_T,OMG_T,OMG_T];
+const INPUT_NAMES=FEATURE_NAMES.flatMap((name,i)=>THRESHOLDS[i].map(v=>name+" ±"+v));
+const GAINS=[.125,.5,2.0];
+const tier=j=>j%3;
+function senses(s,out){
+ const [x,v,a,u,b,w]=s,sa=Math.sin(a),sb=Math.sin(b),ca=Math.cos(a),cb=Math.cos(b);
+ const features=[x,v,a,u,b,w,sa,sb,ca,cb,wrap(b-a),w-u,.5*L1*L1*u*u-G*L1*(1-ca),.5*L2*L2*w*w-G*L2*(1-cb),u*ca,w*cb];
+ for(let k=0;k<16;k++){const val=features[k],ts=THRESHOLDS[k],offset=k*12,sign=val>0?1:val<0?-1:0,m=Math.abs(val);for(let j=0;j<12;j++)out[offset+j]=m>ts[j]?sign:0}
+}
+// Address space: 0..191 sensors, 192..407 neurons. Address and weight are distinct.
+// One ordered sweep per 25ms: earlier neurons use this sweep; self/later neurons use
+// the previous sweep. Thus feed-forward computation and recurrent memory coexist.
+// Network memory begins at zero for EACH new physical trial.
+function fresh(){
+ let g=new Int16Array(N*8);
+ for(let j=0;j<N;j++){let k=j*8;
+  for(let i=0;i<3;i++){let neural=i===2||random()<.33;g[k+i]=neural?NS+ri(N):ri(NS);g[k+3+i]=random()<.75?(random()<.5?-1:1):0}
+  // The initialized third connection is genuinely neuronal and nonzero; evolution may rewire it.
+  g[k+5]=random()<.5?-1:1;
+  g[k+6]=random()<.12?tr():0;
+  g[k+7]=random()<(.34*(config.motor==="fixed"?Math.min(1,216/N):1))?(random()<.5?-1:1):0;
+ }
+ return g;
+}
+function act(g,s,o,h){
+ senses(s,o);
+ let sum=0;
+ for(let j=0,k=0;j<N;j++,k+=8){
+  let a=g[k],b=g[k+1],c=g[k+2];
+  let z=(a<NS?o[a]:h[a-NS])*g[k+3]+(b<NS?o[b]:h[b-NS])*g[k+4]+(c<NS?o[c]:h[c-NS])*g[k+5]+g[k+6];
+  let n=z>0?1:z<0?-1:0;h[j]=n;
+  sum+=n*g[k+7]*GAINS[j%3];
+ }
+ return clamp(sum,-MAXF,MAXF);
+}
+const compiled=new WeakMap();
+function compile(g){let old=compiled.get(g);if(old)return old;let live=new Uint8Array(N),stack=[];for(let j=0;j<N;j++)if(g[j*8+7]){live[j]=1;stack.push(j)}while(stack.length){let j=stack.pop(),k=j*8;for(let i=0;i<3;i++){let a=g[k+i]-NS;if(a>=0&&g[k+3+i]&&!live[a]){live[a]=1;stack.push(a)}}}let ids=[];for(let j=0;j<N;j++)if(live[j])ids.push(j);let plan=Int32Array.from(ids);compiled.set(g,plan);return plan}
+function sparse(g,s,o,h,plan){senses(s,o);let sum=0;for(let j of plan){let k=j*8,a=g[k],b=g[k+1],c=g[k+2];let z=(a<NS?o[a]:h[a-NS])*g[k+3]+(b<NS?o[b]:h[b-NS])*g[k+4]+(c<NS?o[c]:h[c-NS])*g[k+5]+g[k+6];let n=z>0?1:z<0?-1:0;h[j]=n;sum+=n*g[k+7]*GAINS[j%3]}return clamp(sum,-MAXF,MAXF)}
+function benchmark(){let saved=seed;seed=12345;let g=fresh();seed=saved;let plan=compile(g),a=new Int8Array(N),b=new Int8Array(N),o=new Int8Array(NS),states=Array.from({length:4000},(_,i)=>[Math.sin(i*.03),Math.cos(i*.07),Math.sin(i*.011)*3,Math.cos(i*.013)*4,Math.cos(i*.017)*3,Math.sin(i*.019)*4]);let t=performance.now();for(let s of states)act(g,s,o,a);let dense=performance.now()-t;t=performance.now();for(let s of states)sparse(g,s,o,b,plan);let fast=performance.now()-t;a.fill(0);b.fill(0);let equal=true;for(let s of states){if(act(g,s,o,a)!==sparse(g,s,o,b,plan)){equal=false;break}for(let j of plan)if(a[j]!==b[j])equal=false}return {dense,fast,equal,active:plan.length,total:N}}
+function wiring(g){
+ let sensor=0,neural=0,forward=0,recurrent=0,motor=0,connected=0;
+ for(let j=0;j<N;j++){
+  let k=j*8,n=0;
+  for(let i=0;i<3;i++)if(g[k+3+i]!==0){let a=g[k+i];if(a<NS)sensor++;else{neural++;n++;if(a-NS<j)forward++;else recurrent++}}
+  if(n)connected++;
+  if(g[k+7])motor++;
+ }
+ return {sensor,neural,forward,recurrent,motor,connected,active:compile(g).length};
+}
+const DURATION=13,STEPS=Math.round(DURATION/DT),buf=new Int8Array(NS);
+const GROUP_NAMES=["A · Global","B · Mixed","C · Split","D · Evolving"];
+const FAMILY_NAMES=["Isolated mutations","Isolated fusion","Shared fusion"];
+const MODES=12, MODE_NAMES=FAMILY_NAMES.flatMap((f,i)=>GROUP_NAMES.map(g=>["I","II","III"][i]+" · "+g));
+const ROLE_NAMES=["Swing","Balance","Combined"];
+const BAL_BINS=[0,.1,.5,2,5,12,25,50],SWING_BINS=[0,1,3,7,15,30,50,75];
+const trainStarts=[[0,0,0,0,0,0],[.015,-.01,0,0,0,0],[-.015,.01,0,0,0,0],[.01,.02,0,0,0,0],[-.032,.022,.04,-.04,.06,-.03],[.032,-.022,-.04,.04,-.06,.03],[.025,.035,.06,.03,-.04,.05],[-.025,-.035,-.06,-.03,.04,-.05]].map(([p,q,x,v,u,w])=>[x,v,wrap(PI+p),u,wrap(PI+q),w]);
+const hash=x=>{x=(x^(x>>>16))>>>0;x=Math.imul(x,0x7feb352d);x=(x^(x>>>15))>>>0;x=Math.imul(x,0x846ca68b);return (x^(x>>>16))>>>0};
+function heldStarts(k,count=24){let saved=seed;seed=hash(k^0x6ad7e91b);let a=Array.from({length:count},()=>[(random()-.5)*.18,(random()-.5)*.16,wrap(PI+(random()-.5)*.09),(random()-.5)*.2,wrap(PI+(random()-.5)*.09),(random()-.5)*.2]);seed=saved;return a}
+function rollout(g,start,record=false){
+ let s=start.slice(),best=0,meanReach=0,up=0,streak=0,longest=0,effort=0,peakX=0,steps=0,soft=0,heightBest=0,heightMean=0,frames=record?[s.slice()]:null,forces=record?[0]:null,h=new Int8Array(N),neuralFrames=record?[h.slice()]:null;
+ let plan=compile(g);
+ for(let t=0;t<STEPS;t++){
+  let f=record||config.execution==="dense"?act(g,s,buf,h):sparse(g,s,buf,h,plan),ok=true;for(let k=0;k<SUB;k++)if(!physics(s,f)){ok=false;break}
+  steps=t+1;let [x,v,a,u,b,w]=s;
+  let reach=Math.exp(-.72*(a*a+b*b)-.095*(u*u+w*w));best=Math.max(best,reach);meanReach+=reach;soft+=Math.exp(-2.5*(a*a+b*b)-.25*(u*u+w*w));let height=(1+Math.cos(a))*(1+Math.cos(b))/4;heightBest=Math.max(heightBest,height);heightMean+=height;
+  let settled=Math.abs(a)<.23&&Math.abs(b)<.23&&Math.abs(u)<1.6&&Math.abs(w)<1.8;
+  if(settled){up+=DT;streak+=DT;longest=Math.max(longest,streak)}else streak=0;
+  effort+=Math.abs(f)/MAXF;peakX=Math.max(peakX,Math.abs(x));
+  if(record){frames.push(s.slice());forces.push(f);neuralFrames.push(h.slice())}if(!ok)break;
+ }
+ return {swing:100*(.70*best+.30*meanReach/STEPS),soft:100*soft/STEPS,height:100*(.7*heightBest+.3*heightMean/STEPS),balance:100*(.65*longest/DURATION+.35*up/DURATION),longest,up,effort:effort/STEPS,peakX,survival:steps*DT,frames,forces,neuralFrames};
+}
+function evaluate(g,starts){
+ let n=starts.length,r={swing:0,balance:0,soft:0,height:0,longest:0,success:0,effort:0,peakX:0,survival:0};
+ for(let start of starts){let v=rollout(g,start);r.swing+=v.swing/n;r.balance+=v.balance/n;r.soft+=v.soft/n;r.height+=v.height/n;r.longest+=v.longest/n;r.success+=(v.longest+1e-8>=3?1:0)/n;r.effort+=v.effort/n;r.peakX=Math.max(r.peakX,v.peakX);r.survival+=v.survival/n}
+ r.combined=.40*r.swing+.60*r.balance;r.score=clamp(r.combined-2*r.effort-2*r.peakX/RAIL,0,100);r.shaped=.75*r.balance+.25*r.soft;r.swingTrain=.65*r.swing+.35*r.height;r.localCombined=.4*r.swingTrain+.6*r.shaped;r.fit=r.localCombined-2*r.effort-3*r.peakX/RAIL-2*(1-r.survival/DURATION);return r;
+}
+function roles(mode){
+ let group=mode%4;return new Int8Array(Array.from({length:N},(_,i)=>group===0?2:group===2?(i<N/2?0:1):Math.min(2,Math.floor(i/(N/3)))));
+}
+const local=(r,z)=>z===0?r.swingTrain:z===1?r.shaped:r.localCombined;
+function niche(r){let y=0,x=0;for(let i=1;i<8;i++){if(r.shaped>=BAL_BINS[i])y=i;if(r.swingTrain>=SWING_BINS[i])x=i}return y*8+x}
+function newCohort(k,mode){
+ return {k,mode,rng:hash(k^0x4a390b71),evals:0,accepted:0,proposed:0,neutral:0,insertions:0,cells:Array(64).fill(null),best:null,history:[],test:null,proposals:[0,0,0],passes:[0,0,0],roleChanges:0,fusion:0,fusionEntries:0,shared:0,sharedEntries:0,migrations:0,migrationEntries:0};
+}
+let config={seed:62947031,seeds:1,budget:1500,neurons:N,execution:"sparse",motor:"fixed"},cohorts=[],cursor=0;
+function reset(o={}){
+ config={neurons:N,execution:o.execution==="dense"?"dense":"sparse",motor:o.motor==="density"?"density":"fixed",seed:Math.trunc(Number(o.seed??config.seed))>>>0,seeds:clamp(Math.trunc(Number(o.seeds??config.seeds))||1,1,12),budget:clamp(Math.trunc(Number(o.budget??config.budget))||3000,16,100000)};
+ cohorts=[];for(let i=0;i<config.seeds;i++){let k=hash(config.seed+i);for(let m=0;m<MODES;m++)cohorts.push(newCohort(k,m))}cursor=0;
+}
+reset();
+function insert(c,e){let i=niche(e.r),old=c.cells[i],q=e.r.fit,changed=false;
+ if(!old||q>old.r.fit+1e-10||(Math.abs(q-old.r.fit)<1e-10&&random()<.15&&e.g.some((x,j)=>x!==old.g[j]))){c.cells[i]=e;c.insertions++;changed=true}
+ if(!c.best||q>c.best.r.fit+1e-10)c.best=e;
+ return changed;
+}
+function mutation(parent,j){
+ let g=parent.g.slice(),k=j*8,op=random();
+ if(op<.30){ // Evolve an incoming address and, occasionally, its nonzero ternary weight.
+  let i=ri(3),old=g[k+i];g[k+i]=(old+1+ri(SOURCES-1))%SOURCES;
+  if(!g[k+3+i]||random()<.25)g[k+3+i]=random()<.5?-1:1;
+ }else{
+  let q=k+3+ri(5),old=g[q]+1;g[q]=(old+1+ri(2))%3-1;
+  if(random()<.15){let q=k+3+ri(5);g[q]=tr()}
+ }
+ return g;
+}
+function pick(c){let pool=c.cells.filter(Boolean);return random()<.50?c.best:pool[ri(pool.length)]}
+function cross(parent,donor,c){
+ let g=parent.g.slice(),z=parent.z.slice(),target=1+ri(5),slots=[ri(N)];
+ // Homologous microfusion: copy a small donor subgraph into matching neuron IDs.
+ // Prefer upstream interconnected neighbours, preserving internal references.
+ while(slots.length<target){
+  let upstream=[];
+  for(let j of slots)for(let i=0;i<3;i++){let a=donor.g[j*8+i]-NS;if(a>=0&&donor.g[j*8+3+i]&&!slots.includes(a))upstream.push(a)}
+  let j=upstream.length?upstream[ri(upstream.length)]:ri(N);if(!slots.includes(j))slots.push(j)
+ }
+ for(let j of slots){g.set(donor.g.subarray(j*8,j*8+8),j*8);if(c.mode%4===3)z[j]=donor.z[j]}
+ return {g,z,r:evaluate(g,trainStarts)};
+}
+function donorGroup(c){let family=Math.floor(c.mode/4),group=c.mode%4;if(family!==2)return null;let pool=cohorts.filter(x=>x.k===c.k&&Math.floor(x.mode/4)===2&&x.mode%4!==group&&x.best);return pool.length?pool[ri(pool.length)]:null}
+function step(c){
+ seed=c.rng;let group=c.mode%4,family=Math.floor(c.mode/4);
+ if(c.evals<8||random()<.035){let g=fresh(),z=roles(c.mode);insert(c,{g,z,r:evaluate(g,trainStarts)})}
+ else{
+  let parent=pick(c),op=random();
+  // Both fusion ecosystems have the same fusion rate. Cross-group donors are
+  // limited to 20% of fusions; only gene blocks transfer, never whole brains.
+  if(family>=1&&op<.30){
+   let src=family===2&&random()<.20?donorGroup(c):null,donor=pick(src||c);
+   c.fusion++;if(src)c.shared++;
+   let e=cross(parent,donor,c);
+   if(insert(c,e)){c.fusionEntries++;if(src)c.sharedEntries++}
+  }else mutateLocal(c,parent,group);
+ }
+ c.evals++;c.rng=seed;
+ if(c.evals===1||c.evals%Math.max(10,Math.floor(config.budget/160))===0||c.evals===config.budget)c.history.push({n:c.evals,score:c.best.r.fit,swing:c.best.r.swing,balance:c.best.r.balance});
+ if(c.evals===config.budget)c.test=evaluate(c.best.g,heldStarts(c.k));
+}
+function mutateLocal(c,parent,group){
+ let j=ri(N),z=parent.z.slice(),g=mutation(parent,j),changeRole=random()<.15,alternative=ri(2);
+ if(group===3&&changeRole)z[j]=(z[j]+1+alternative)%3;
+ let reward=z[j],r=evaluate(g,trainStarts),d=local(r,reward)-local(parent.r,reward);
+ c.proposed++;c.proposals[reward]++;if(d>=-1e-9){c.accepted++;c.passes[reward]++;if(Math.abs(d)<=1e-9)c.neutral++;if(insert(c,{g,z,r})&&z[j]!==parent.z[j])c.roleChanges++}
+}
+function tick(){for(let j=0;j<cohorts.length;j++){let i=(cursor+j)%cohorts.length;if(cohorts[i].evals<config.budget){step(cohorts[i]);cursor=(i+1)%cohorts.length;return true}}return false}
+function view(c){return {k:c.k,mode:c.mode,evals:c.evals,accepted:c.accepted,proposed:c.proposed,neutral:c.neutral,insertions:c.insertions,coverage:c.cells.filter(Boolean).length,best:c.best?{r:c.best.r,z:Array.from(c.best.z),wiring:wiring(c.best.g)}:null,test:c.test,history:c.history,proposals:c.proposals,passes:c.passes,roleChanges:c.roleChanges,fusion:c.fusion,fusionEntries:c.fusionEntries,shared:c.shared,sharedEntries:c.sharedEntries,migrations:c.migrations,migrationEntries:c.migrationEntries}}
+function status(i=0,m=0){let c=cohorts[clamp(i,0,config.seeds-1)*MODES+clamp(m,0,MODES-1)];return {config,total:cohorts.reduce((a,c)=>a+c.evals,0),runs:cohorts.map(view),cells:c.cells.map(e=>e?{r:e.r,z:Array.from(e.z)}:null),finished:cohorts.every(c=>c.evals===config.budget)}}
+function replay(i,m,k,t){let c=cohorts[i*MODES+m],e=k>=0?c.cells[k]:c.best;if(!e)return null;return {...rollout(e.g,trainStarts[t%trainStarts.length],true),g:Array.from(e.g),z:Array.from(e.z),score:e.r.fit,mode:m,seed:i,niche:k}}
+function snapshot(){return {format:"PRYMIS-interconnected-lab",version:1,config,cursor,cohorts:cohorts.map(c=>({...c,best:pack(c.best),cells:c.cells.map(pack)}))}}
+function pack(e){return e?{g:Array.from(e.g),z:Array.from(e.z),r:e.r}:null}
+function unpack(e){if(!e)return null;if(e.g?.length!==N*8||e.z?.length!==N||!Number.isFinite(e.r?.fit)||e.g.some((x,i)=>!Number.isInteger(x)||(i%8<3?(x<0||x>=SOURCES):(x< -1||x>1)))||e.z.some(x=>!Number.isInteger(x)||x<0||x>2))throw Error("Invalid genome");return {g:Int16Array.from(e.g),z:Int8Array.from(e.z),r:e.r}}
+function restore(d){if(d.format!=="PRYMIS-interconnected-lab"||d.version!==1||!Number.isInteger(d.config?.seeds)||d.config.seeds<1||d.config.seeds>12||!Number.isInteger(d.config.budget)||d.config.budget<16||d.config.budget>100000||d.cohorts?.length!==d.config.seeds*MODES)throw Error("Incompatible checkpoint");
+ let cc=d.cohorts.map((c,i)=>{if(c.mode!==i%MODES||c.cells?.length!==64||!Number.isInteger(c.evals)||c.evals<0||c.evals>d.config.budget||c.k!==hash((d.config.seed>>>0)+Math.floor(i/MODES)))throw Error("Invalid cohort");let z={...c,best:unpack(c.best),cells:c.cells.map(unpack)};if(z.evals&&!z.best)throw Error("Missing champion");if(z.evals===d.config.budget&&!z.test)throw Error("Missing final test");return z});
+ config={...d.config};cohorts=cc;cursor=(d.cursor>>>0)%cc.length;
+}
+function summary(){return {format:"PRYMIS-interconnected-comparison",config,methods:{modes:MODE_NAMES,neurons:N,sensors:NS,incoming:3,activation:"ternary",update:"ordered sweep; earlier neurons current tick; same/later previous tick; reset to zeros each trial",motorGains:GAINS,families:FAMILY_NAMES,trainingStarts:8,heldOutStarts:24,trialSeconds:DURATION,successSeconds:3,archive:"common shaped training fitness; microfusion bypasses local gate and counts against budget; homologous 1–5 neuron blocks; shared donor cap 20% of fusion; no whole-genome migration",gate:"single-neuron mutation nonnegative assigned reward change; neutral permitted",combined:"Held-out score unchanged; training fitness uses geometric swing shaping and soft balance, rail and early-failure penalties; unclipped",balanceBins:BAL_BINS,swingBins:SWING_BINS},runs:cohorts.map(view)}}
+return {fresh,mutation,compile,act,sparse,physics,reset,seedSet:x=>seed=x,constants:{N,NS,DT,SUB,L1,L2,RAIL,MAXF}};
+}
+function workerMain(){let seed,budget,i=0,running=false,fail=0,train,test,co,token=0,maxN,interval,growth=[],E;function rng(s){return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}function starts(s,n){let r=rng(s);return Array.from({length:n},()=>[(r()-.5)*.12,(r()-.5)*.12,(r()-.5)*.12,(r()-.5)*.16,(r()-.5)*.12,(r()-.5)*.16])}
+function evalG(g,ss,fast,record=false){let C=E.constants,score=0,hold=0,frames=[],plan=fast?E.compile(g):null;for(let init of ss){let s=init.slice(),h=new Int8Array(C.N),o=new Int8Array(C.NS),streak=0,longest=0,q=0;for(let k=0;k<400;k++){let f=fast?E.sparse(g,s,o,h,plan):E.act(g,s,o,h);let ok=true;for(let j=0;j<C.SUB;j++)if(!E.physics(s,f)){ok=false;break}if(record)frames.push(s.slice());if(!ok)break;let [x,v,a,u,b,w]=s;let good=Math.abs(a)<.23&&Math.abs(b)<.23&&Math.abs(u)<1.6&&Math.abs(w)<1.8;streak=good?streak+C.DT:0;longest=Math.max(longest,streak);q+=Math.exp(-4*(a*a+b*b)-.15*(u*u+w*w)-.05*x*x)*.25+(good?.75:0)}score+=100*q/400/ss.length;hold+=longest/ss.length}return {score,hold,frames}}function block(g,b,r,activate){for(let j=b;j<b+16;j++){let k=j*8;for(let q=0;q<3;q++){g[k+q]=q===2||r()<.35?192+b+Math.floor(r()*16):Math.floor(r()*192);g[k+3+q]=Math.floor(r()*3)-1}g[k+6]=0;g[k+7]=0}if(activate){let j=b+Math.floor(r()*16);g[j*8+7]=r()<.5?-1:1}return g}
+function report(done=false){postMessage({i,fail,n:maxN,seed,budget,done,growth,co:co.map(c=>{E=c.E;return {n:E.constants.N,t:c.t,raw:c.raw,active:c.active,hist:c.hist,accepted:c.accepted,recruited:c.recruited,archive:c.archive.size,genome:c.best?Array.from(c.best):null,held:done&&c.best?evalG(c.best,test,true):null,frames:c.best?evalG(c.best,[train[0]],false,true).frames:[]}})})}
+function expand(c,m){let old=c.E.constants.N,next=Math.min(maxN,old*2);if(next===old)return;E=engine(next);E.seedSet(seed^i);let r=rng(seed^i),g=E.fresh();g.set(c.best);for(let j=old;j<next;j++)g[j*8+7]=0;if(m===2)for(let b=old;b<next;b+=16)block(g,b,r,false);let a=evalG(g,train,true);if(a.score!==c.raw||E.compile(g).length!==c.active||evalG(g,train,false).score!==a.score){fail++;return}c.E=E;c.best=g;c.archive.clear();growth.push({i,m,from:old,to:next})}
+function loop(id){if(!running||id!==token)return;let end=performance.now()+60;do{if(i>0&&i%interval===0){expand(co[1],1);expand(co[2],2);if(fail){running=false;report();return}}for(let m=0;m<3;m++){let c=co[m];E=c.E;let n=E.constants.N,r=rng((seed^Math.imul(i+1,2246822519))>>>0);E.seedSet((seed+Math.imul(i+1,2654435761))>>>0);let g,proposal=false;if(!c.best){g=E.fresh();if(m===2)block(g,0,r,true)}else if(m===2){let p=E.compile(c.best),b=Math.floor(r()*(n/16))*16;g=c.best.slice();let donors=[...c.archive.values()];if(r()<.25&&donors.length){let d=donors[Math.floor(r()*donors.length)].g;g.set(d.subarray(b*8,(b+16)*8),b*8);proposal=true}else if(!p.some(j=>j>=b&&j<b+16)){block(g,b,r,true);proposal=true}else{let j=b+Math.floor(r()*16);g=E.mutation({g},j);let k=j*8;for(let q=0;q<3;q++)if(g[k+q]>=192)g[k+q]=192+b+(g[k+q]-192)%16}}else{let p=E.compile(c.best);g=E.mutation({g:c.best},p.length&&r()<.5?p[Math.floor(r()*p.length)]:Math.floor(r()*n))}let a=[];for(let j=0;j<2;j++){let k=(i+j)%2,t=performance.now();a[k]=evalG(g,train,k===1);c.t[k]+=performance.now()-t}if(a[0].score!==a[1].score||a[0].hold!==a[1].hold){fail++;running=false;report();return}let active=E.compile(g).length,score=a[0].score,key=Math.floor(score/2)+':'+Math.floor(active/8);if(m===2&&(!c.archive.has(key)||c.archive.get(key).score<score)){c.archive.set(key,{g,score});if(c.archive.size>64)c.archive.delete(c.archive.keys().next().value)}if(!c.best||score>c.raw||(score===c.raw&&i%3===0)){if(score>c.raw&&proposal)c.recruited++;c.accepted++;c.best=g;c.raw=score;c.active=active}if(i%10===0)c.hist.push([i+1,c.raw,c.active])}i++;if(i>=budget){running=false;report(true);return}}while(performance.now()<end);report();setTimeout(()=>loop(id),0)}
+onmessage=e=>{let d=e.data;if(d.cmd==='start'){maxN=d.n;interval=d.interval;seed=d.seed;budget=d.budget;i=0;fail=0;growth=[];co=[maxN,16,16].map(n=>({E:engine(n),best:null,raw:0,active:0,t:[0,0],hist:[],archive:new Map(),accepted:0,recruited:0}));train=starts(seed,8);test=starts(seed^0x6ad7e91b,24);running=true;loop(++token)}else if(d.cmd==='pause'){running=!running;if(running&&i<budget&&!fail)loop(++token);else running=false}}}
+let worker,data,frames=[],idx=0;const $=x=>document.getElementById(x);$('start').onclick=()=>{if(worker)worker.terminate();worker=new Worker(URL.createObjectURL(new Blob(['const engine='+engine.toString()+';('+workerMain.toString()+')()'],{type:'text/javascript'})));worker.onmessage=e=>{data=e.data;frames=data.co[+$('which').value].frames;idx=0;let d=data;$('status').textContent=d.done?'Complete':d.fail?'Equivalence failure — stopped':'Evaluating '+d.i+' per cohort';$('rows').innerHTML=d.co.map((c,j)=>`<tr><td>${['Monolithic','Neuronal growth','Ganglionic growth'][j]}</td><td>${d.i}</td><td>${(c.t[0]/c.t[1]).toFixed(2)}× (${(c.t[1]/1000).toFixed(2)} s causal)</td><td>${c.active}/${c.n} (${(100*c.active/c.n).toFixed(1)}%)</td><td>${c.raw.toFixed(2)}</td><td>${c.held?c.held.hold.toFixed(2)+' s / score '+c.held.score.toFixed(2):'Locked'}</td></tr>`).join('');$('audit').textContent=`Ganglion archive ${d.co[2].archive} · successful block proposals ${d.co[2].recruited} · mismatches ${d.fail} · growth events ${d.growth.length} · equal candidate budgets`;let c=$('chart').getContext('2d');c.clearRect(0,0,960,180);d.co.forEach((v,k)=>{c.strokeStyle=['#57e6c3','#76b6ff','#e9b65b'][k];c.beginPath();v.hist.forEach(([i,y],j)=>{let x=i/Math.max(1,d.i)*950,z=175-y*1.7;j?c.lineTo(x,z):c.moveTo(x,z)});c.stroke()})};worker.onerror=e=>$('status').textContent=e.message;worker.postMessage({cmd:'start',n:+$('n').value,interval:Math.max(10,Math.floor(+$('interval').value)||200),seed:+$('seed').value,budget:Math.max(1,Math.floor(+$('budget').value))})};$('which').onchange=()=>{if(data){frames=data.co[+$('which').value].frames;idx=0}};$('pause').onclick=()=>worker?.postMessage({cmd:'pause'});$('save').onclick=()=>{if(!data)return;let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='PRYMIS_Ganglion_Results.json';a.click()};setInterval(()=>{let c=$('sim').getContext('2d'),s=frames.length?frames[idx++%frames.length]:[0,0,0,0,0,0];c.clearRect(0,0,960,340);let x=480+s[0]*75,y=290,a=x+105*Math.sin(s[2]),b=y-105*Math.cos(s[2]),u=a+83*Math.sin(s[4]),v=b-83*Math.cos(s[4]);c.fillStyle='#71899d';c.fillRect(x-24,y,48,18);c.lineWidth=7;c.strokeStyle='#57e6c3';c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.stroke();c.strokeStyle='#76b6ff';c.beginPath();c.moveTo(a,b);c.lineTo(u,v);c.stroke();$('replay').textContent='Training start replay · '+(idx%Math.max(1,frames.length)*.025).toFixed(2)+' s'},25);</script>
