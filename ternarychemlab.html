@@ -1,0 +1,460 @@
+<!doctype html><html><head><meta charset="utf-8"><title>PRYMIS ChemLab V6.1</title><style>
+body{background:#101923;color:#dce8ef;font:16px system-ui;margin:24px}main{max-width:1150px;margin:auto}
+section{background:#192735;padding:18px;border:1px solid #354657;border-radius:12px;margin:12px 0}
+button,select,input{background:#24394a;color:white;border:1px solid #567;padding:9px;border-radius:7px;margin:3px}
+button{cursor:pointer}button:disabled{opacity:.4;cursor:default}h1{color:#79dfbf}h3{color:#9fd8c4;margin:14px 0 4px}
+small{color:#a9bdca}canvas{width:100%;height:190px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+pre{white-space:pre-wrap;font-size:13px}strong{color:#79dfbf}table{width:100%;text-align:left;border-collapse:collapse;font-size:14px}
+td,th{padding:5px 7px;border-bottom:1px solid #345}th{color:#a9bdca;font-weight:500}
+.warn{color:#efc67b}.bad{color:#e67c7c}.good{color:#79dfbf}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:14px}.kv b{color:#a9bdca;font-weight:500}
+</style></head><body><main>
+<h1>PRYMIS / ChemLab V6.1</h1>
+<p>Strict ternary recurrent evolution · three inputs per neuron · bond-edit prediction<br>
+<small>Reward = 55% <strong>F1</strong> (harmonic mean of recall and precision) + 25% exact products + 10% preservation + 10% <strong>valence validity</strong></small></p>
+
+<section>
+<button id="run">Start evolution</button><button id="step">One generation</button><button id="reset">Reset</button>
+<button id="save">Export full biopsy</button>
+<label>Neurons <select id="size"><option>128</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select></label>
+<label>Cycles <select id="depth"><option>5</option><option selected>10</option><option>20</option></select></label>
+<label><input type="checkbox" id="fusion" checked>Champion fusion</label>
+<div class="kv" id="meta"></div>
+<p id="stats"></p>
+<h3>Selected objective — training composite (green) / exact products (gold) · dashed = do-nothing baseline</h3>
+<canvas id="chart" width="1000" height="190"></canvas>
+<h3>Held-out reaction cells — observation only, never used for selection</h3>
+<small>Composite (blue), exact products (pink). Viewing these can still influence your manual choices.</small>
+<canvas id="unseenChart" width="1000" height="190"></canvas>
+<p id="unseenStats"></p>
+<h3>Diverse champion archive</h3><div id="archive"></div>
+</section>
+
+<section>
+<button id="exLocked">Structural exam</button><button id="exUnseen">Held-out cells exam</button>
+<button id="exBlind">Reveal final blind exam</button><button id="exBase">Baselines and floors</button>
+<div id="results"></div>
+</section>
+
+<div class="grid">
+<section><h2>Reaction viewer</h2><select id="sample"></select><div id="reaction"></div><pre id="prediction"></pre></section>
+<section><h2>Ternary brain</h2><canvas id="brain" width="500" height="190"></canvas><p id="audit"></p></section>
+</div>
+
+<section><h2>Benchmark construction</h2>
+<p>Reactions are cells of a <strong>group &times; reagent</strong> matrix: five functional groups (halide, alcohol,
+carbonyl, alkene, ester) crossed with six reagent classes described only by six shared property bits
+(reducing, oxidizing, nucleophilic, elimination, addition, hydrolytic). <strong>No reaction-family identifier
+is supplied.</strong> Four cells are withheld entirely; each withheld cell uses a group and a reagent that both
+appear in training, but never together, so the held-out exam measures compositional generalization rather
+than interpolation.</p>
+<p>Molecules vary in chain length, which carbon bears the reacting group, substitution degree at that carbon
+(primary / secondary / tertiary) and the presence of a backbone ether oxygen inside the two-bond feature
+radius. Many cases carry an <strong>inert decoy group</strong> that the given reagent provably does not touch, and
+some cases are genuine <strong>null reactions</strong> where the correct answer is to change nothing. The structural
+exam uses longer chains, tertiary centres and backbone ethers that never appear in training.</p>
+<p>Every generated case is checked against per-element valence limits and rejected if its own ground truth is
+impossible. A sensory ambiguity audit reports feature patterns that carry contradictory labels and the
+resulting irreducible error floor; a benchmark with a non-zero floor is partly unlearnable and the figure is
+shown alongside every score. Leakage is measured directly as the fraction of each exam's labelled edits whose
+feature vector appears verbatim in training.</p>
+<p><small>All cases are idealized graph transformations. Hydrogens are implicit, reagent descriptors are
+simplified and are not experimental conditions. Synthetic benchmark, not a validated chemistry engine. No
+stereochemistry, yields, competing pathways, kinetics or real-world synthesis recommendations.</small></p>
+</section>
+</main><script>
+const $=x=>document.getElementById(x),sg=x=>Math.sign(x);
+let seed=1234567;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+const ri=n=>Math.floor(rand()*n),tr=()=>ri(3)-1;
+
+/* ------------------------------------------------------------------ chemistry */
+const MAXVAL={C:4,O:2,Br:1};
+const REAGENTS=[
+ {name:'hydroxide / nucleophile',bits:[0,0,1,0,0,0],free:'O'},
+ {name:'strong base',            bits:[0,0,0,1,0,0],free:null},
+ {name:'hydride reducer',        bits:[1,0,0,0,0,0],free:null},
+ {name:'oxidant',                bits:[0,1,0,0,0,0],free:null},
+ {name:'hydrogen halide',        bits:[0,0,0,0,1,0],free:'Br'},
+ {name:'water / acid',           bits:[0,0,1,0,0,1],free:'O'}];
+const CELLS={'halide|0':'substitution','halide|1':'elimination','alcohol|3':'alcohol oxidation',
+ 'carbonyl|2':'carbonyl reduction','alkene|2':'hydrogenation','alkene|4':'hydrohalogenation',
+ 'ester|5':'ester hydrolysis','alcohol|0':'no reaction (alcohol + nucleophile)',
+ 'carbonyl|0':'nucleophilic addition','alkene|5':'hydration','ester|2':'ester reduction',
+ 'halide|3':'no reaction (halide + oxidant)'};
+const HELD=new Set(['carbonyl|0','alkene|5','ester|2','halide|3']);
+const DECOY={0:'carbonyl',1:'alcohol',2:'halide',3:'halide',4:'alcohol',5:'halide'};
+const LIVE=new Set(Object.keys(CELLS).filter(k=>CELLS[k].slice(0,2)!=='no'));
+
+function build(spec){
+ const {n,site,subst,nbSubst,ether,group,reagent,decoy,decoySite}=spec;
+ const a=[],b=[],ed=[];
+ const atom=s=>(a.push(s),a.length-1),bond=(i,j,o)=>b.push([i,j,o]),edit=(i,j,v)=>ed.push([i,j,v]);
+ for(let i=0;i<n;i++)atom('C');for(let i=1;i<n;i++)bond(i-1,i,1);
+ if(ether>=0&&ether!==site&&ether>0&&ether<n-1)a[ether]='O';
+ for(let q=0;q<(subst||0);q++)bond(site,atom('C'),1);
+ if(nbSubst&&site>0&&a[site-1]==='C')bond(site-1,atom('C'),1);
+ function attach(g,s){
+  if(g==='halide'){const x=atom('Br');bond(s,x,1);return{br:x}}
+  if(g==='alcohol'){const x=atom('O');bond(s,x,1);return{o:x}}
+  if(g==='carbonyl'){const x=atom('O');bond(s,x,2);return{o:x}}
+  if(g==='alkene'){const t=b.find(e=>e[0]===s&&e[1]===s+1);if(!t)return null;t[2]=2;return{s2:s+1}}
+  if(g==='ester'){const od=atom('O'),os=atom('O'),c=atom('C');bond(s,od,2);bond(s,os,1);bond(os,c,1);return{od,os,c}}
+  return null}
+ const H=attach(group,site);if(!H)return null;
+ if(decoy&&!attach(decoy,decoySite))return null;
+ const free=REAGENTS[reagent].free?atom(REAGENTS[reagent].free):null;
+ const deg=q=>b.filter(t=>t[0]===q||t[1]===q).length;
+ const cell=group+'|'+reagent;
+ switch(cell){
+  case 'halide|0':edit(site,H.br,-1);edit(site,free,1);break;
+  case 'halide|1':{const nb=site>0?site-1:site+1;if(nb<0||nb>=n)return null;
+   edit(site,H.br,-1);edit(Math.min(site,nb),Math.max(site,nb),1);break}
+  case 'alcohol|3':edit(site,H.o,1);break;
+  case 'carbonyl|2':edit(site,H.o,-1);break;
+  case 'alkene|2':edit(site,H.s2,-1);break;
+  case 'alkene|4':case 'alkene|5':{const d1=deg(site),d2=deg(H.s2);
+   if(d1===d2)return null;                       /* symmetric addition is unlabelable: refuse */
+   const M=d1>d2?site:H.s2;edit(site,H.s2,-1);edit(Math.min(M,free),Math.max(M,free),1);break}
+  case 'ester|5':edit(site,H.os,-1);edit(site,free,1);break;
+  case 'carbonyl|0':edit(site,H.o,-1);edit(site,free,1);break;
+  case 'ester|2':edit(site,H.od,-1);edit(site,H.os,-1);break;
+  case 'alcohol|0':case 'halide|3':break;        /* genuine null reaction */
+  default:return null}
+ const val={};
+ for(const t of b){val[t[0]]=(val[t[0]]||0)+t[2];val[t[1]]=(val[t[1]]||0)+t[2]}
+ /* validate the REACTANT too: an impossible starting molecule otherwise slips
+    through whenever the edits happen to bring valence back under the limit */
+ for(let q=0;q<a.length;q++)if((val[q]||0)>MAXVAL[a[q]])return null;
+ const vv=Object.assign({},val);
+ for(const[i,j,v]of ed){vv[i]=(vv[i]||0)+v;vv[j]=(vv[j]||0)+v}
+ for(let q=0;q<a.length;q++){const x=vv[q]||0;if(x<0||x>MAXVAL[a[q]])return null}
+ return finish(Object.assign({},spec,{cell,label:CELLS[cell],a,b,ed,n,val}));
+}
+function finish(m){
+ const{a,b,ed,reagent}=m,pairs=[];
+ for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){
+  const o=(b.find(t=>t[0]===i&&t[1]===j||t[0]===j&&t[1]===i)||[])[2]||0;
+  const d=(ed.find(t=>t[0]===i&&t[1]===j||t[0]===j&&t[1]===i)||[])[2]||0;
+  const feat=[];
+  for(const q of[i,j]){
+   for(const s of['C','O','Br'])feat.push(a[q]===s?1:-1);
+   const bs=b.filter(t=>t[0]===q||t[1]===q);
+   for(const s of['C','O','Br'])feat.push(bs.some(t=>a[t[0]===q?t[1]:t[0]]===s)?1:-1);
+   feat.push(sg(bs.length-1),bs.some(t=>t[2]===2)?1:-1)}
+  feat.push(o===0?1:-1,o===1?1:-1,o===2?1:-1);
+  feat.push(...REAGENTS[reagent].bits.map(v=>v?1:-1));
+  for(const q of[i,j]){
+   const bs=b.filter(t=>t[0]===q||t[1]===q),nb=bs.map(t=>t[0]===q?t[1]:t[0]);
+   const valence=bs.reduce((s,t)=>s+t[2],0);
+   for(const k of[1,2,3,4])feat.push(sg(valence-k));
+   for(const el of['C','O','Br'])for(const ord of[1,2])
+    feat.push(bs.some(t=>t[2]===ord&&a[t[0]===q?t[1]:t[0]]===el)?1:-1);
+   for(const el of['C','O','Br'])
+    feat.push(nb.some(v=>b.some(t=>(t[0]===v&&t[1]!==q&&a[t[1]]===el)||(t[1]===v&&t[0]!==q&&a[t[0]]===el)))?1:-1);
+   feat.push(nb.some(v=>b.some(t=>t[2]===2&&(t[0]===v||t[1]===v)))?1:-1);
+   const nbDeg=nb.map(v=>b.filter(t=>t[0]===v||t[1]===v).length);
+   for(const th of[3,4])feat.push(nbDeg.some(x=>x>=th)?1:-1)}        /* regiochemistry */
+  feat.push(o?1:-1);
+  pairs.push({i,j,o,d,feat})}
+ m.pairs=pairs;return m}
+
+function configs(group,tier){
+ const out=[],base=g=>g==='alkene'?-2:-1;
+ if(tier==='near'){
+  /* training distribution now INCLUDES inert backbone ethers, so a degree-2
+     oxygen that is not a reaction site is in-distribution */
+  for(const n of[4,5,6]){const mx=n+base(group);
+   for(const site of[...new Set([mx,Math.max(1,mx-2)])])
+    for(const subst of[0,1])for(const ether of[-1,site-2])
+     out.push({n,site,subst,nbSubst:0,ether})}
+ }else{
+  /* structural exam: each case novel on one or two axes, kept balanced so no
+     single axis dominates the score */
+  for(const n of[7,8]){const mx=n+base(group);
+   for(const site of[...new Set([mx,Math.max(1,mx-2)])]){
+    out.push({n,site,subst:2,nbSubst:0,ether:-1});
+    out.push({n,site,subst:0,nbSubst:1,ether:-1});
+    out.push({n,site,subst:0,nbSubst:0,ether:site+2});
+    out.push({n,site,subst:1,nbSubst:1,ether:-1});
+    out.push({n,site,subst:2,nbSubst:0,ether:site+2})}}}
+ return out}
+function makeSets(){
+ const S={train:[],locked:[],unseen:[],blind:[]};
+ for(const cell of Object.keys(CELLS)){
+  const[group,ri2]=cell.split('|'),reagent=+ri2,held=HELD.has(cell);
+  for(const tier of['near','far'])for(const cfg of configs(group,tier)){
+   const dg=DECOY[reagent];
+   const variants=(dg&&!LIVE.has(dg+'|'+reagent)&&dg!==group)?[null,dg]:[null];
+   for(const decoy of variants){
+    let decoySite=-1;
+    if(decoy){decoySite=cfg.site>=2?0:Math.min(cfg.n-1,cfg.site+2);
+     if(decoySite===cfg.site||decoySite===cfg.ether)continue;
+     if(group==='alkene'&&decoySite===cfg.site+1)continue}
+    const m=build(Object.assign({},cfg,{group,reagent,decoy,decoySite}));
+    if(!m)continue;
+    S[held?(tier==='near'?'unseen':'blind'):(tier==='near'?'train':'locked')].push(m)}}}
+ return S}
+
+const S=makeSets();
+const F=S.train[0].pairs[0].feat.length;
+const PAT=new Map();
+for(const set of Object.values(S))for(const e of set)for(const p of e.pairs){
+ const k=p.feat.join('');let id=PAT.get(k);if(id===undefined){id=PAT.size;PAT.set(k,id)}p.pid=id}
+const NPAT=PAT.size;
+const TRAINCELLS=[...new Set(S.train.map(e=>e.cell))];
+const families=TRAINCELLS.map(c=>S.train.filter(e=>e.cell===c));
+
+/* audits computed once, displayed permanently */
+function ambiguity(set){const m=new Map();
+ for(const e of set)for(const p of e.pairs){const k=p.feat.join(',');const v=m.get(k)||[0,0,0];v[p.d+1]++;m.set(k,v)}
+ let conflicts=0,minErrors=0;
+ for(const v of m.values()){const s=v[0]+v[1]+v[2],err=s-Math.max(...v);if(err){conflicts++;minErrors+=err}}
+ return{patterns:m.size,conflicts,minErrors}}
+function leakage(set){const tr2=new Map();
+ for(const e of S.train)for(const p of e.pairs){const k=p.feat.join('');if(!tr2.has(k))tr2.set(k,new Set());tr2.get(k).add(p.d)}
+ let pT=0,pM=0;for(const e of set)for(const p of e.pairs)if(p.d){pT++;if((tr2.get(p.feat.join(''))||new Set()).has(p.d))pM++}
+ return pT?pM/pT:0}
+/* For each (element, heavy-degree) bucket, does training cover both roles the
+   exam requires? This is the instrument that catches a category whose label
+   prior is inverted relative to training, which no learner can generalize to. */
+function coverage(trainSet,examSet){
+ const tally=set=>{const c=new Map();
+  for(const e of set){const touched=new Set();for(const x of e.ed){touched.add(x[0]);touched.add(x[1])}
+   const deg={};for(const t of e.b){deg[t[0]]=(deg[t[0]]||0)+1;deg[t[1]]=(deg[t[1]]||0)+1}
+   for(let q=0;q<e.a.length;q++){const k=e.a[q]+' with '+(deg[q]||0)+' bonds';
+    const v=c.get(k)||{site:0,inert:0};v[touched.has(q)?'site':'inert']++;c.set(k,v)}}
+  return c};
+ const T=tally(trainSet),E=tally(examSet),gaps=[];
+ for(const[k,v]of E){const t=T.get(k);
+  if(!t){gaps.push(k+' (absent from training)');continue}
+  if(v.site&&!t.site)gaps.push(k+' (never a reaction site in training)');
+  if(v.inert&&!t.inert)gaps.push(k+' (always a reaction site in training)')}
+ return gaps}
+const AUDIT=ambiguity(S.train);
+const COVER={locked:coverage(S.train,S.locked),unseen:coverage(S.train,S.unseen),blind:coverage(S.train,S.blind)};
+const LEAK={locked:leakage(S.locked),unseen:leakage(S.unseen),blind:leakage(S.blind)};
+
+/* ------------------------------------------------------------------ network */
+let N=512,D=10;
+const fresh=()=>({src:Int32Array.from({length:N*3},()=>ri(N+F)),w:Int8Array.from({length:N*3},tr),out:ri(N)});
+const clone=g=>({src:g.src.slice(),w:g.w.slice(),out:g.out});
+let plans=new WeakMap(),cache=new WeakMap(),memo=new WeakMap(),evaluations=0,patHits=0,caseHits=0,started=performance.now();
+function plan(g){let p=plans.get(g);if(p)return p;
+ const nodes=[],mm=new Map(),intern=new Map();
+ function visit(i,k){if(!k)return F;
+  const key=i*(D+1)+k;if(mm.has(key))return mm.get(key);
+  const args=[],ws=[];
+  for(let j=0;j<3;j++){const z=i*3+j,q=g.src[z],w=g.w[z];
+   if(w){args.push(q<F?q:visit(q-F,k-1));ws.push(w)}}
+  while(args.length<3){args.push(F);ws.push(0)}
+  const k2=args.join(',')+':'+ws.join(',');let ix=intern.get(k2);
+  if(ix===undefined){ix=F+1+nodes.length;nodes.push([args[0],args[1],args[2],ws[0],ws[1],ws[2]]);intern.set(k2,ix)}
+  mm.set(key,ix);return ix}
+ const out=visit(g.out,D);
+ p={nodes,out,buf:new Int8Array(F+1+nodes.length)};plans.set(g,p);return p}
+function fast(g,p){
+ let m=memo.get(g);if(!m){m={pred:new Int8Array(NPAT),seen:new Uint8Array(NPAT)};memo.set(g,m)}
+ if(m.seen[p.pid]){patHits++;return m.pred[p.pid]}
+ const q=plan(g),v=q.buf;v.set(p.feat);
+ let i=F+1;for(const n of q.nodes)v[i++]=Math.sign(v[n[0]]*n[3]+v[n[1]]*n[4]+v[n[2]]*n[5]);
+ evaluations++;m.seen[p.pid]=1;m.pred[p.pid]=v[q.out];return v[q.out]}
+function state(g,p){let s=new Int8Array(N),t=new Int8Array(N);
+ for(let k=0;k<D;k++){for(let i=0;i<N;i++){let sum=0;
+  for(let j=0;j<3;j++){const z=i*3+j,q=g.src[z];sum+=g.w[z]*(q<F?p.feat[q]:s[q-F])}t[i]=sg(sum)}
+  const tmp=s;s=t;t=tmp}return s}
+
+/* ------------------------------------------------------------------ scoring */
+const W={f1:.55,exact:.25,keep:.10,valid:.10};
+function evalCase(g,e){
+ let pos=0,pc=0,neg=0,nc=0,fired=0,ok=1;const delta=new Map();
+ for(const p of e.pairs){const v=fast(g,p);
+  if(p.d){pos++;if(v===p.d)pc++}else{neg++;if(v===0)nc++}
+  if(v!==p.d)ok=0;
+  if(v){fired++;delta.set(p.i,(delta.get(p.i)||0)+v);delta.set(p.j,(delta.get(p.j)||0)+v)}}
+ let bad=0;
+ for(let q=0;q<e.a.length;q++){const val=(e.val[q]||0)+(delta.get(q)||0);
+  if(val<0||val>MAXVAL[e.a[q]])bad++}
+ return{pos,pc,neg,nc,fired,ok,bad}}
+function metrics(rows){
+ let pos=0,pc=0,neg=0,nc=0,exact=0,fired=0,valid=0,bad=0;
+ for(const r of rows){pos+=r.pos;pc+=r.pc;neg+=r.neg;nc+=r.nc;exact+=r.ok;fired+=r.fired;bad+=r.bad;valid+=r.bad===0?1:0}
+ const recall=pos?pc/pos:1,precision=fired?pc/fired:(pos?0:1),keep=neg?nc/neg:1;
+ const ex=exact/rows.length,vf=valid/rows.length;
+ /* harmonic mean, so the optimizer can take neither the conservative corner
+    (fire rarely at perfect precision) nor the trigger-happy one */
+ const f1=(precision+recall)?2*precision*recall/(precision+recall):0;
+ return{fit:W.f1*f1+W.exact*ex+W.keep*keep+W.valid*vf,
+  f1,recall,precision,keep,exact:ex,valid:vf,pos,pc,neg,nc,fired,bad,cases:rows.length}}
+function rowsOf(g,set){let c=cache.get(g);if(!c){c=new Map();cache.set(g,c)}
+ return set.map(e=>{if(c.has(e)){caseHits++;return c.get(e)}const r=evalCase(g,e);c.set(e,r);return r})}
+const score=(g,set)=>metrics(rowsOf(g,set));
+const baseline=set=>metrics(set.map(e=>({pos:e.pairs.filter(p=>p.d).length,pc:0,
+ neg:e.pairs.filter(p=>!p.d).length,nc:e.pairs.filter(p=>!p.d).length,fired:0,
+ ok:e.pairs.every(p=>!p.d)?1:0,bad:0})));
+const BASE={};for(const k of['train','locked','unseen','blind'])BASE[k]=baseline(S[k]).fit;
+
+/* ------------------------------------------------------------------ evolution */
+function mutate(g){const h=clone(g);
+ for(let k=0;k<1+ri(8);k++){const j=ri(N*3);if(rand()<.5)h.w[j]=tr();else h.src[j]=ri(N+F)}
+ if(rand()<.08)h.out=ri(N);return h}
+function graft(g,h){
+ const out=mutate(g),seen=new Set(),map=new Map([[h.out,out.out]]),used=new Set([out.out]);
+ const alloc=()=>{let i;do{i=ri(N)}while(used.has(i));used.add(i);return i};
+ (function copy(i,depth){if(!depth||seen.has(i))return;seen.add(i);
+  const dest=map.get(i);
+  for(let j=0;j<3;j++){const z=i*3+j,q=h.src[z];
+   if(rand()<.65){out.w[dest*3+j]=h.w[z];
+    if(q<F)out.src[dest*3+j]=q;
+    else{const v=q-F;if(!map.has(v))map.set(v,alloc());out.src[dest*3+j]=F+map.get(v);copy(v,depth-1)}}}})(h.out,3);
+ return out}
+
+let pop=[],champ=null,gen=0,hist=[],archive=[],timer=null,revealed=false;
+let bestUnseen={fit:-1,exact:-1,gen:0};
+function init(){stop();seed=1234567;N=+$('size').value;D=+$('depth').value;
+ plans=new WeakMap();cache=new WeakMap();memo=new WeakMap();
+ evaluations=0;patHits=0;caseHits=0;started=performance.now();
+ pop=Array.from({length:12},fresh);champ=pop[0];gen=0;hist=[];
+ archive=Array(families.length).fill(null);revealed=false;bestUnseen={fit:-1,exact:-1,gen:0};
+ $('exBlind').disabled=false;$('results').innerHTML='';render()}
+function generation(){
+ const ranked=pop.map(g=>({g,s:score(g,S.train).fit})).sort((a,b)=>b.s-a.s);
+ champ=ranked[0].g;
+ for(const r of ranked)for(let f=0;f<families.length;f++){
+  const v=score(r.g,families[f]).fit;
+  /* diversity margin: a genome already holding niches must beat incumbents by a
+     growing margin, so one global winner cannot sweep the whole archive */
+  const held=archive.reduce((n,a,ff)=>n+(ff!==f&&a&&a.g===r.g?1:0),0);
+  if(!archive[f]||v>archive[f].s+.02*held)archive[f]={g:r.g,s:v}}
+ const elite=ranked.slice(0,4).map(x=>x.g);
+ const pool=[...new Set([...elite,...archive.filter(Boolean).map(a=>a.g)])];
+ pop=elite.slice();
+ while(pop.length<12){const parent=pool[ri(pool.length)];
+  pop.push($('fusion').checked&&rand()<.35?graft(parent,pool[ri(pool.length)]):mutate(parent))}
+ gen++;
+ if(gen%25===0||gen===1){
+  const u=score(champ,S.unseen);
+  if(u.fit>bestUnseen.fit)bestUnseen={fit:u.fit,exact:u.exact,gen};
+  const a=score(champ,S.train);
+  hist.push([gen,a.fit,a.exact,u.fit,u.exact])}}
+
+/* ------------------------------------------------------------------ UI */
+let lastDraw=0;
+function stop(){if(timer!==null)clearInterval(timer);timer=null;$('run').textContent='Start evolution';if(champ)render()}
+$('run').onclick=()=>{if(timer!==null)stop();else{
+ timer=setInterval(()=>{const end=performance.now()+35;do{generation()}while(performance.now()<end);
+  if(performance.now()-lastDraw>350){render();lastDraw=performance.now()}},0);
+ $('run').textContent='Pause'}};
+$('step').onclick=()=>{generation();render()};$('reset').onclick=init;
+$('size').onchange=init;$('depth').onchange=init;
+
+function line(c,data,col,base){c.strokeStyle=col;c.lineWidth=2;c.beginPath();
+ data.forEach((y,i)=>{const x=35+i*960/Math.max(1,data.length-1),py=186-y*180;i?c.lineTo(x,py):c.moveTo(x,py)});c.stroke();
+ if(base!==undefined){c.setLineDash([4,4]);c.strokeStyle='#6a7d8c';c.beginPath();
+  c.moveTo(35,186-base*180);c.lineTo(995,186-base*180);c.stroke();c.setLineDash([])}}
+function axes(c){c.clearRect(0,0,1000,190);
+ for(let i=0;i<=4;i++){const y=186-i*45;c.strokeStyle='#354657';c.beginPath();c.moveTo(35,y);c.lineTo(995,y);c.stroke();
+  c.fillStyle='#a9bdca';c.font='11px system-ui';c.fillText(i*25+'%',2,y+4)}}
+function draw(){const c=$('chart').getContext('2d');axes(c);
+ line(c,hist.map(h=>h[1]),'#79dfbf',BASE.train);line(c,hist.map(h=>h[2]),'#efc67b');
+ const c2=$('unseenChart').getContext('2d');axes(c2);
+ line(c2,hist.map(h=>h[3]),'#70bfff',BASE.unseen);line(c2,hist.map(h=>h[4]),'#ef9bc9');
+ const h=hist[hist.length-1];
+ $('unseenStats').innerHTML=h?'Generation '+h[0]+' · composite <strong>'+(100*h[3]).toFixed(1)+'%</strong> (do-nothing '+(100*BASE.unseen).toFixed(1)+'%) · exact products <strong>'+(100*h[4]).toFixed(1)+'%</strong> · best ever '+(100*bestUnseen.fit).toFixed(1)+'% / '+(100*bestUnseen.exact).toFixed(1)+'% exact at generation '+bestUnseen.gen:'Awaiting first generation';
+ $('archive').innerHTML=archive.map((a,i)=>CELLS[TRAINCELLS[i]]+': '+(a?(100*a.s).toFixed(1)+'%':'&mdash;')).join(' · ')
+  +'<br><small>Distinct genomes across '+archive.filter(Boolean).length+' niches: <strong>'+new Set(archive.filter(Boolean).map(a=>a.g)).size+'</strong></small>'}
+
+const samples=[...S.train,...S.locked].filter((_,i)=>i%7===0);
+function view(){const e=samples[+$('sample').value||0];if(!e)return;
+ $('reaction').innerHTML='<strong>'+e.label+'</strong> · reagent: '+REAGENTS[e.reagent].name
+  +'<br><small>'+e.a.map((x,i)=>x+i).join(' ')+' · bonds '+e.b.map(b=>b[0]+'\u2013'+b[1]+'('+b[2]+')').join(' ')
+  +(e.decoy?' · inert decoy: '+e.decoy:'')+(e.subst?' · substitution degree '+(e.subst+1):'')+(e.nbSubst?' · branched neighbour':'')+(e.ether>=0?' · backbone ether':'')+'</small>';
+ const lines=e.pairs.filter(p=>p.d||fast(champ,p)).map(p=>
+  e.a[p.i]+p.i+' \u2014 '+e.a[p.j]+p.j+': expected '+p.d+' | predicted '+fast(champ,p));
+ const r=evalCase(champ,e);
+ $('prediction').textContent=(lines.join('\n')||'no edits expected, none predicted')
+  +'\n\nvalence violations in predicted product: '+r.bad;
+ const p0=e.pairs.find(p=>p.d)||e.pairs[0],s=state(champ,p0),c=$('brain').getContext('2d');
+ c.clearRect(0,0,500,190);const cols=Math.ceil(Math.sqrt(N*2.6)),cw=500/cols,ch=Math.min(12,186/Math.ceil(N/cols));
+ for(let i=0;i<N;i++){c.fillStyle=['#e67c7c','#2d3d4c','#79dfbf'][s[i]+1];
+  c.fillRect((i%cols)*cw,Math.floor(i/cols)*ch,Math.max(1,cw-1),Math.max(1,ch-1))}
+ $('audit').innerHTML=N+' neurons · 3 input slots each · states and weights \u22121 / 0 / +1 · '
+  +plan(champ).nodes.length+' compiled nodes at '+D+' cycles';}
+
+function render(){
+ const a=score(champ,S.train);
+ $('meta').innerHTML=[
+  ['Inputs',F+' ternary features, no reaction-family identifier'],
+  ['Cases','train '+S.train.length+' · structural exam '+S.locked.length+' · held-out cells '+S.unseen.length+' · blind '+S.blind.length],
+  ['Sensory audit',AUDIT.patterns+' distinct patterns · <span class="'+(AUDIT.conflicts?'bad':'good')+'">'+AUDIT.conflicts+' conflicting</span> · irreducible floor <strong>'+AUDIT.minErrors+'</strong> pair errors'],
+  ['Category coverage',['locked','unseen','blind'].map(k=>k+' '+(COVER[k].length?'<span class="bad">'+COVER[k].length+' gap(s): '+COVER[k].join('; ')+'</span>':'<span class="good">clean</span>')).join(' · ')],
+  ['Leakage','structural exam '+(100*LEAK.locked).toFixed(0)+'% of labelled edits seen verbatim · held-out cells <span class="good">'+(100*LEAK.unseen).toFixed(0)+'%</span> · blind <span class="good">'+(100*LEAK.blind).toFixed(0)+'%</span>'],
+  ['Do-nothing floor','train '+(100*BASE.train).toFixed(1)+'% · structural '+(100*BASE.locked).toFixed(1)+'% · held-out '+(100*BASE.unseen).toFixed(1)+'% · blind '+(100*BASE.blind).toFixed(1)+'%'],
+  ['Throughput',(gen/Math.max(.001,(performance.now()-started)/1000)).toFixed(1)+' gen/s · '+NPAT+' distinct patterns · pattern cache '+(100*patHits/Math.max(1,patHits+evaluations)).toFixed(0)+'% hit']
+ ].map(([k,v])=>'<b>'+k+'</b><span>'+v+'</span>').join('');
+ $('stats').innerHTML='Generation '+gen
+  +' | training <strong>'+(100*a.fit).toFixed(1)+'%</strong> (F1 '+(100*a.f1).toFixed(0)+'% = recall '+(100*a.recall).toFixed(0)+'% / precision '+(100*a.precision).toFixed(0)+'% · exact '+(100*a.exact).toFixed(0)+'% · valid '+(100*a.valid).toFixed(0)+'%)'
+  +' <small>(structural exam is on demand &mdash; it is the largest set and scoring it every repaint cost 4x throughput)</small>';
+ draw();view()}
+
+function report(set,label,key){stop();const s=score(champ,set),b=baseline(set).fit;
+ const cells=[...new Set(set.map(e=>e.cell))];
+ $('results').innerHTML='<h3>'+label+'</h3>'
+  +'<p>composite <strong>'+(100*s.fit).toFixed(1)+'%</strong> vs do-nothing '+(100*b).toFixed(1)+'%'
+  +(key&&LEAK[key]!==undefined?' · leakage '+(100*LEAK[key]).toFixed(0)+'% of labelled edits seen verbatim in training':'')
+  +(key&&COVER[key]?' · category coverage '+(COVER[key].length?'<span class="bad">'+COVER[key].length+' gap(s)</span>':'<span class="good">clean</span>'):'')
+  +'<br>F1 '+(100*s.f1).toFixed(1)+'% · recall '+(100*s.recall).toFixed(1)+'% · precision '+(100*s.precision).toFixed(1)+'% · exact products '
+  +(100*s.exact).toFixed(1)+'% · preserved '+(100*s.keep).toFixed(1)+'% · valence-valid '+(100*s.valid).toFixed(1)+'%'
+  +' · fired '+s.fired+' times for '+s.pc+' correct edits</p>'
+  +'<table><tr><th>Cell</th><th>Recall</th><th>Precision</th><th>Exact</th><th>Valid</th><th>Cases</th></tr>'
+  +cells.map(c=>{const r=score(champ,set.filter(e=>e.cell===c));
+   return '<tr><td>'+CELLS[c]+'</td>'+[r.recall,r.precision,r.exact,r.valid].map(v=>'<td>'+(100*v).toFixed(0)+'%</td>').join('')
+    +'<td>'+r.cases+'</td></tr>'}).join('')
+  +'</table>'
+  +(key==='locked'?'<h3>By structural axis</h3><table><tr><th>Novel axis</th><th>F1</th><th>Precision</th><th>Exact</th><th>Valid</th><th>Cases</th></tr>'
+   +[['tertiary centre',e=>e.subst===2&&e.ether<0],['branched neighbour',e=>e.nbSubst&&e.ether<0],
+     ['backbone ether',e=>e.ether>=0&&e.subst<2],['two axes at once',e=>e.ether>=0&&e.subst===2]]
+    .map(([nm,f])=>{const sub=set.filter(f);if(!sub.length)return '';const r=score(champ,sub);
+     return '<tr><td>'+nm+'</td>'+[r.f1,r.precision,r.exact,r.valid].map(v=>'<td>'+(100*v).toFixed(0)+'%</td>').join('')+'<td>'+r.cases+'</td></tr>'}).join('')
+   +'</table>':'')
+  +'<p><small>Exams never influence evolution. Repeated manual exams can compromise holdout independence.</small></p>'}
+$('exLocked').onclick=()=>report(S.locked,'Structural exam \u2014 longer chains, tertiary centres, backbone ethers','locked');
+$('exUnseen').onclick=()=>report(S.unseen,'Held-out cells \u2014 group and reagent both seen, never together','unseen');
+$('exBlind').onclick=()=>{revealed=true;$('exBlind').disabled=true;
+ report(S.blind,'Final blind exam \u2014 held-out cells AND novel structure','blind')};
+$('exBase').onclick=()=>{stop();
+ $('results').innerHTML='<h3>Baselines and floors</h3><table>'
+  +'<tr><th>Set</th><th>Do-nothing composite</th><th>Champion</th><th>Leakage</th></tr>'
+  +['train','locked','unseen','blind'].map(k=>'<tr><td>'+k+'</td><td>'+(100*BASE[k]).toFixed(1)+'%</td><td>'
+   +(100*score(champ,S[k]).fit).toFixed(1)+'%</td><td>'+(LEAK[k]===undefined?'\u2014':(100*LEAK[k]).toFixed(0)+'%')+'</td></tr>').join('')
+  +'</table><p><small>The do-nothing predictor outputs zero everywhere: it scores 0% recall and 0% precision but '
+  +'100% preservation, 100% valence validity, and is exactly right on every genuine null-reaction case. '
+  +'Irreducible error floor from sensory ambiguity in training: '+AUDIT.minErrors+' pair errors across '
+  +AUDIT.patterns+' distinct patterns.</small></p>'};
+
+function genome(g){return{src:Array.from(g.src),weights:Array.from(g.w),output:g.out,compiledNodes:plan(g).nodes.length}}
+function biopsy(g,set){return{summary:score(g,set),baseline:baseline(set),
+ cells:[...new Set(set.map(e=>e.cell))].map(c=>Object.assign({cell:c,label:CELLS[c]},score(g,set.filter(e=>e.cell===c)))),
+ reactions:set.map(e=>({cell:e.cell,label:e.label,reagent:REAGENTS[e.reagent].name,chain:e.n,site:e.site,
+  subst:e.subst,ether:e.ether,decoy:e.decoy,atoms:e.a,bonds:e.b,trueEdits:e.ed,metrics:evalCase(g,e),
+  pairs:e.pairs.map(p=>({i:p.i,j:p.j,o:p.o,d:p.d,predicted:fast(g,p)}))}))}}
+$('save').onclick=()=>{stop();
+ const data={schema:'prymis-chemlab-v6-biopsy',generation:gen,neurons:N,cycles:D,inputs:F,slotsPerNeuron:3,
+  reward:W,fusion:$('fusion').checked,elapsedSeconds:(performance.now()-started)/1000,
+  evaluations,patternCacheHits:patHits,caseCacheHits:caseHits,distinctPatterns:NPAT,
+  sensoryAudit:AUDIT,categoryCoverage:COVER,leakage:LEAK,doNothingBaseline:BASE,
+  bestUnseenObserved:bestUnseen,
+  historyColumns:['generation','trainingComposite','trainingExactProducts','heldOutCells','heldOutExactProducts'],history:hist,
+  champion:genome(champ),population:pop.map(genome),
+  archive:archive.map((a,i)=>a?{cell:TRAINCELLS[i],label:CELLS[TRAINCELLS[i]],fitness:a.s,genome:genome(a.g)}:null),
+  distinctArchiveGenomes:new Set(archive.filter(Boolean).map(a=>a.g)).size,
+  results:{training:biopsy(champ,S.train),locked:biopsy(champ,S.locked),unseen:biopsy(champ,S.unseen),
+   blind:revealed?biopsy(champ,S.blind):null},
+  limitations:'Idealized graph transformations; implicit hydrogens; simplified reagent descriptors; not experimentally validated. bestUnseenObserved records metrics only, never a genome, so it cannot be shipped as a champion selected on the holdout.'};
+ const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+ a.download='chemlab-v6-biopsy.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+
+samples.forEach((e,i)=>{const o=document.createElement('option');o.value=i;
+ o.textContent=e.label+' / C'+e.n+(S.locked.includes(e)?' (structural exam)':'');$('sample').append(o)});
+$('sample').onchange=view;init();
+</script></body></html>
